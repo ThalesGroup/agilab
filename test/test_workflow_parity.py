@@ -437,6 +437,9 @@ def test_profile_commands_cover_expected_coverage_and_docs_contracts() -> None:
     assert diagram_wording_docs.label == "docs diagram wording check"
     assert diagram_wording_docs.argv[-1] == "tools/docs_diagram_wording_check.py"
     assert docs.argv[-2:] == ["docs/source", "docs/html"]
+    assert _option_values(docs.argv, "--with-requirements") == ["docs/sphinx-build-requirements.txt"]
+    docs_requirements = module.REPO_ROOT / "docs/sphinx-build-requirements.txt"
+    assert "sphinx-rtd-theme>=3.1" in docs_requirements.read_text(encoding="utf-8").splitlines()
     assert docs.remove_paths == ["docs/html"]
     assert badges[-1].label == "badge drift guard"
     assert badges[-1].argv == ["git", "diff", "--exit-code", "--", "badges/"]

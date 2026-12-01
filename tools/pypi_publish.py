@@ -2796,10 +2796,7 @@ def generate_docs_in_docs_repository():
         raise SystemExit(f"ERROR: {exc}") from exc
     run(
         ["uv", "run",
-         "--with", "sphinx", "--with", "sphinx-rtd-theme",
-         "--with", "myst-parser", "--with", "linkify-it-py",
-         "--with", "sphinx-pyreverse", "--with", "sphinx-autodoc-typehints",
-         "--with", "sphinx-design", "--with", "sphinx-tabs",
+         "--with-requirements", "docs/sphinx-build-requirements.txt",
          "python", "-m", "sphinx", "-b", "html",
          str(source), str(REPO_ROOT / "docs" / "html")],
         cwd=REPO_ROOT,
