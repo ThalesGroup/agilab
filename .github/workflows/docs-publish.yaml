@@ -63,14 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           uv run \
-            --with sphinx \
-            --with sphinx-rtd-theme \
-            --with myst-parser \
-            --with linkify-it-py \
-            --with sphinx-pyreverse \
-            --with sphinx-autodoc-typehints \
-            --with sphinx-design \
-            --with sphinx-tabs \
+            --with-requirements docs/sphinx-build-requirements.txt \
             python -m sphinx -b html docs/source docs/html
           test -f docs/html/index.html
       - name: Setup Pages

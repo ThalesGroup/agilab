@@ -3362,10 +3362,7 @@ def test_generate_docs_builds_only_public_source_in_public_checkout(monkeypatch,
 
     assert calls == [(
         ["uv", "run",
-         "--with", "sphinx", "--with", "sphinx-rtd-theme",
-         "--with", "myst-parser", "--with", "linkify-it-py",
-         "--with", "sphinx-pyreverse", "--with", "sphinx-autodoc-typehints",
-         "--with", "sphinx-design", "--with", "sphinx-tabs",
+         "--with-requirements", "docs/sphinx-build-requirements.txt",
          "python", "-m", "sphinx", "-b", "html",
          str(public_index.parent), str(tmp_path / "docs" / "html")],
         tmp_path,

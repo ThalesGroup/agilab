@@ -1,0 +1,10 @@
+# Shared by local validation, release preparation and GitHub Pages.
+sphinx
+# Compatible with Sphinx 9 and prevents resolver fallback to the legacy theme.
+sphinx-rtd-theme>=3.1
+myst-parser
+linkify-it-py
+sphinx-pyreverse
+sphinx-autodoc-typehints
+sphinx-design
+sphinx-tabs

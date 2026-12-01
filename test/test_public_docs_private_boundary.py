@@ -190,7 +190,7 @@ def test_release_updates_only_public_index_and_builds_without_private_generator(
     assert argv[-7:] == ["python", "-m", "sphinx", "-b", "html", str(source), str(repo / "docs" / "html")]
     assert kwargs == {"cwd": repo}
     assert "docs/gen-docs.py" not in argv
-    assert "sphinx-rtd-theme" in argv
+    assert argv[2:4] == ["--with-requirements", "docs/sphinx-build-requirements.txt"]
 
 
 @pytest.mark.parametrize("action", ["find_docs_repository", "generate_docs_in_docs_repository"])
