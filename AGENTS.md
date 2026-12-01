@@ -154,6 +154,12 @@ Use this runbook whenever you:
   working workflow as a suspected regression, even when the user has not named it.
   Recover the last verified success, first failure, and intervening changes
   before proposing a change; record an unavailable baseline instead of inventing one.
+  At the first authentication, lease, signing, or execution-context refusal,
+  check the task checkpoint and relevant prior sessions before repeating an
+  unchanged probe or asking the operator to recover the operation. Record the
+  latest verified success for the same operation with its checkout, host,
+  execution route, and receipt, or record that the bounded search found none.
+  Verify current availability and authorization before reusing the route.
   Compare source, destination, protocol, and execution context.
   Recheck the current network interface, VPN and active configuration before probes.
   A later context change does not explain an earlier failure.
