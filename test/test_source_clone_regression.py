@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import importlib.util
 import os
+import re
+import stat
 import subprocess
 import sys
 import shutil
@@ -22,6 +25,12 @@ UV_PYTHON_SELECTOR = ("AGILAB_RELEASE_PROOF_PYTHON", "AGILAB_SOURCE_CLONE_PYTHON
 CLONE_PROOF_DIAGNOSTIC_TAIL_LINES = 40
 CLONE_PROOF_DIAGNOSTIC_TAIL_CHARS = 4_000
 CLONE_PROOF_FAILED_STEP_CHARS = 160
+GIT_LFS_POINTER_VERSION = b"version https://git-lfs.github.com/spec/v1"
+GIT_LFS_POINTER_MAX_BYTES = 1024
+GIT_LFS_POINTER_PATTERN = re.compile(
+    re.escape(GIT_LFS_POINTER_VERSION) + rb"\noid sha256:([0-9a-f]{64})\nsize (0|[1-9][0-9]*)\n"
+)
+GIT_LFS_PAYLOAD_BLOCK_BYTES = 1024 * 1024
 CLONE_UV_ENV_RESET_KEYS = (
     "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_RUN_RECURSION_DEPTH",
     "UV_FIND_LINKS", "UV_NO_INDEX", "UV_OFFLINE", "UV_INDEX",
@@ -89,14 +98,27 @@ def test_clone_proof_online_home_preserves_the_callers_offline_home(
 
 
 def _is_git_lfs_pointer_file(path: Path) -> bool:
-    """Return ``True`` when a file looks like an unresolved Git LFS pointer."""
+    """Recognize the version prefix so malformed pointers remain unresolved."""
     try:
-        header = path.read_bytes()[:120]
+        with path.open("rb", buffering=0) as pointer:
+            return pointer.read(len(GIT_LFS_POINTER_VERSION)) == GIT_LFS_POINTER_VERSION
     except OSError:
         return False
-    if not header.startswith(b"version https://git-lfs.github.com/spec/v1"):
-        return False
-    return True
+
+
+def _read_git_lfs_pointer(path: Path) -> tuple[str, int] | None:
+    """Read the SHA-256 and byte count from a regular, extension-free v1 pointer."""
+    if path.is_symlink():
+        return None
+    with path.open("rb", buffering=0) as pointer:
+        contents = pointer.read(GIT_LFS_POINTER_MAX_BYTES + 1)
+    if len(contents) >= GIT_LFS_POINTER_MAX_BYTES:
+        return None
+    match = GIT_LFS_POINTER_PATTERN.fullmatch(contents)
+    if match is None:
+        return None
+    oid, size = match.groups()
+    return oid.decode("ascii"), int(size)
 
 
 def _clone_unresolved_dataset_pointers(clone_root: Path) -> list[Path]:
@@ -116,11 +138,35 @@ def _copy_materialized_dataset_payloads_from_parent(
 ) -> None:
     """Recover nested local clones when git-lfs leaves pointers behind."""
     for target in unresolved:
-        relative = target.relative_to(clone_root)
-        source = ROOT / relative
-        if not source.is_file() or _is_git_lfs_pointer_file(source):
+        source = ROOT / target.relative_to(clone_root)
+        expected = _read_git_lfs_pointer(target)
+        if expected is None or not source.is_file():
             continue
-        shutil.copy2(source, target)
+        expected_oid, expected_size = expected
+
+        with source.open("rb") as payload:
+            block = payload.read(GIT_LFS_PAYLOAD_BLOCK_BYTES)
+            if block.startswith(GIT_LFS_POINTER_VERSION):
+                continue
+
+            digest = hashlib.sha256()
+            size = 0
+            with tempfile.TemporaryDirectory(prefix=".dataset-lfs-", dir=target.parent) as stage:
+                staged_payload = Path(stage) / target.name
+                with staged_payload.open("wb") as staged:
+                    while block:
+                        size += len(block)
+                        if size > expected_size:
+                            break
+                        digest.update(block)
+                        staged.write(block)
+                        block = payload.read(GIT_LFS_PAYLOAD_BLOCK_BYTES)
+
+                if size == expected_size and digest.hexdigest() == expected_oid:
+                    source_stat = os.fstat(payload.fileno())
+                    os.chmod(staged_payload, stat.S_IMODE(source_stat.st_mode))
+                    os.utime(staged_payload, ns=(source_stat.st_atime_ns, source_stat.st_mtime_ns))
+                    os.replace(staged_payload, target)
 
 
 def _materialize_fresh_source_clone(tmp_path: Path) -> Path:
@@ -228,34 +274,46 @@ def test_materialize_fresh_source_clone_fails_when_lfs_pointer_remains(tmp_path:
         _materialize_fresh_source_clone(tmp_path)
 
 
+@pytest.mark.parametrize(
+    "case", ["matching", "wrong-oid", "wrong-size-too-small", "wrong-size-too-large", "duplicate-size"],
+)
 def test_materialize_fresh_source_clone_recovers_from_parent_payload(
     tmp_path: Path,
-    monkeypatch,
-):
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+) -> None:
+    relative = Path("src") / "demo_worker" / "dataset.7z"
     parent = tmp_path / "parent"
-    payload = parent / "src" / "demo_worker" / "dataset.7z"
+    payload = parent / relative
     payload.parent.mkdir(parents=True)
-    payload.write_bytes(b"7z\xbc\xafmaterialized")
+    payload_bytes = b"7z\xbc\xaf" + b"materialized" * (100 * 1024)
+    payload.write_bytes(payload_bytes)
+    oid = hashlib.sha256(payload_bytes).hexdigest()
+    size = len(payload_bytes)
+    if case == "wrong-oid":
+        oid = hashlib.sha256(b"another object").hexdigest()
+    elif case == "wrong-size-too-small":
+        size -= 1
+    elif case == "wrong-size-too-large":
+        size += 1
+    pointer = (
+        f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {size}\n"
+    ).encode("ascii")
+    if case == "duplicate-size":
+        pointer += f"size {size}\n".encode("ascii")
+
+    clone_root = tmp_path / "source-clone"
+    dataset = clone_root / relative
 
     def _fake_run(cmd, **kwargs):
         if cmd[:2] == ["git", "clone"]:
             assert kwargs["check"] is False
-            clone_root = Path(cmd[-1])
-            dataset = clone_root / "src" / "demo_worker" / "dataset.7z"
+            assert Path(cmd[-1]) == clone_root
             dataset.parent.mkdir(parents=True, exist_ok=True)
-            dataset.write_text(
-                "\n".join(
-                    [
-                        "version https://git-lfs.github.com/spec/v1",
-                        "oid sha256:0000000000000000000000000000000000000000000000000000000000000000",
-                        "size 12",
-                    ]
-                ),
-                encoding="utf-8",
-            )
+            dataset.write_bytes(pointer)
             return subprocess.CompletedProcess(cmd, returncode=0, stdout="", stderr="")
 
-        if cmd[:3] == ["git", "-C", str(tmp_path / "source-clone")]:
+        if cmd[:3] == ["git", "-C", str(clone_root)]:
             return subprocess.CompletedProcess(cmd, returncode=0, stdout="", stderr="")
 
         raise AssertionError(f"unexpected command: {cmd}")
@@ -263,9 +321,15 @@ def test_materialize_fresh_source_clone_recovers_from_parent_payload(
     monkeypatch.setattr(sys.modules[__name__], "ROOT", parent)
     monkeypatch.setattr(subprocess, "run", _fake_run)
 
-    clone_root = _materialize_fresh_source_clone(tmp_path)
-
-    assert (clone_root / "src" / "demo_worker" / "dataset.7z").read_bytes() == b"7z\xbc\xafmaterialized"
+    if case == "matching":
+        assert _materialize_fresh_source_clone(tmp_path) == clone_root
+        assert dataset.read_bytes() == payload_bytes
+    else:
+        with pytest.raises(AssertionError, match="unresolved_dataset_files:") as error:
+            _materialize_fresh_source_clone(tmp_path)
+        assert str(relative) in str(error.value)
+        assert dataset.read_bytes() == pointer
+    assert list(dataset.parent.iterdir()) == [dataset]
 
 
 def _bounded_diagnostic_tail(value: str) -> tuple[str, int, int]:
@@ -485,7 +549,7 @@ def test_run_clone_newcomer_proof_reports_structured_bounded_failure(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
-    secret = "sk-live-12345678901234567890"
+    secret = "sk-diagnostic-" + "0" * 14
     failed_step = f"flight install smoke {secret} " + ("x" * 50_000)
     diagnostic_lines = [
         "install setup",
