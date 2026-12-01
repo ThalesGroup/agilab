@@ -37,6 +37,7 @@ def _ensure_repo_on_path(repo_root: Path) -> None:
 
 _ensure_repo_on_path(REPO_ROOT)
 
+from agilab.evidence.report_checks import check_result as _check_result  # noqa: E402
 from agilab.data_connector_facility import (  # noqa: E402
     load_connector_catalog,
     persist_data_connector_facility,
@@ -44,25 +45,6 @@ from agilab.data_connector_facility import (  # noqa: E402
 from agilab.data_connector_runtime_adapters import (  # noqa: E402
     persist_data_connector_runtime_adapters,
 )
-
-
-def _check_result(
-    check_id: str,
-    label: str,
-    passed: bool,
-    summary: str,
-    *,
-    evidence: Sequence[str] = (),
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": check_id,
-        "label": label,
-        "status": "pass" if passed else "fail",
-        "summary": summary,
-        "evidence": list(evidence),
-        "details": details or {},
-    }
 
 
 def _connector_rows(catalog: Mapping[str, Any]) -> list[dict[str, Any]]:

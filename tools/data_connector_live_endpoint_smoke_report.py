@@ -33,30 +33,12 @@ def _ensure_repo_on_path(repo_root: Path) -> None:
 
 _ensure_repo_on_path(REPO_ROOT)
 
+from agilab.evidence.report_checks import check_result as _check_result  # noqa: E402
 from agilab.data_connector_live_endpoint_smoke import (  # noqa: E402
     SCHEMA,
     build_data_connector_live_endpoint_smoke,
     persist_data_connector_live_endpoint_smoke,
 )
-
-
-def _check_result(
-    check_id: str,
-    label: str,
-    passed: bool,
-    summary: str,
-    *,
-    evidence: Sequence[str] = (),
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": check_id,
-        "label": label,
-        "status": "pass" if passed else "fail",
-        "summary": summary,
-        "evidence": list(evidence),
-        "details": details or {},
-    }
 
 
 def _sqlite_smoke_catalog(db_path: Path) -> dict[str, Any]:

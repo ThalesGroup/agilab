@@ -33,6 +33,7 @@ def _ensure_repo_on_path(repo_root: Path) -> None:
 
 _ensure_repo_on_path(REPO_ROOT)
 
+from agilab.evidence.report_checks import check_result as _check_result  # noqa: E402
 from agilab.global_pipeline_app_dispatch_smoke import (
     DEFAULT_RUN_ID,
     QUEUE_UNIT_ID,
@@ -46,25 +47,6 @@ from agilab.global_pipeline_dispatch_state import (
     PERSISTENCE_FORMAT,
     SCHEMA as DISPATCH_STATE_SCHEMA,
 )
-
-
-def _check_result(
-    check_id: str,
-    label: str,
-    passed: bool,
-    summary: str,
-    *,
-    evidence: Sequence[str] = (),
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": check_id,
-        "label": label,
-        "status": "pass" if passed else "fail",
-        "summary": summary,
-        "evidence": list(evidence),
-        "details": details or {},
-    }
 
 
 def _docs_check(repo_root: Path) -> dict[str, Any]:

@@ -36,6 +36,7 @@ def _ensure_repo_on_path(repo_root: Path) -> None:
 
 _ensure_repo_on_path(REPO_ROOT)
 
+from agilab.evidence.report_checks import check_result as _check_result  # noqa: E402
 from agilab.notebook_export_support import (
     DEFAULT_NOTEBOOK_EXPORT_MODE,
     NotebookExportContext,
@@ -46,25 +47,6 @@ from agilab.notebook_pipeline_import import (
     persist_notebook_pipeline_import,
     write_lab_stages_preview,
 )
-
-
-def _check_result(
-    check_id: str,
-    label: str,
-    passed: bool,
-    summary: str,
-    *,
-    evidence: Sequence[str] = (),
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": check_id,
-        "label": label,
-        "status": "pass" if passed else "fail",
-        "summary": summary,
-        "evidence": list(evidence),
-        "details": details or {},
-    }
 
 
 def sample_lab_stages() -> dict[str, Any]:

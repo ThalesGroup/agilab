@@ -32,6 +32,7 @@ def _ensure_repo_on_path(repo_root: Path) -> None:
 
 _ensure_repo_on_path(REPO_ROOT)
 
+from agilab.evidence.report_checks import check_result as _check_result  # noqa: E402
 from agilab.ci_artifact_harvest import (  # noqa: E402
     REQUIRED_ARTIFACT_KINDS,
     SCHEMA,
@@ -41,25 +42,6 @@ from agilab.ci_artifact_harvest import (  # noqa: E402
 
 
 EXPECTED_ARTIFACT_KINDS = sorted(REQUIRED_ARTIFACT_KINDS)
-
-
-def _check_result(
-    check_id: str,
-    label: str,
-    passed: bool,
-    summary: str,
-    *,
-    evidence: Sequence[str] = (),
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": check_id,
-        "label": label,
-        "status": "pass" if passed else "fail",
-        "summary": summary,
-        "evidence": list(evidence),
-        "details": details or {},
-    }
 
 
 def _read_artifact_index(path: Path | None) -> tuple[list[dict[str, Any]] | None, str]:

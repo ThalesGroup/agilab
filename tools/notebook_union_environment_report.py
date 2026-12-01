@@ -32,6 +32,7 @@ def _ensure_repo_on_path(repo_root: Path) -> None:
 
 _ensure_repo_on_path(REPO_ROOT)
 
+from agilab.evidence.report_checks import check_result as _check_result  # noqa: E402
 from agilab.notebook_union_environment import (
     SCHEMA,
     build_union_environment_plan,
@@ -39,25 +40,6 @@ from agilab.notebook_union_environment import (
     write_union_environment_plan,
     write_union_notebook,
 )
-
-
-def _check_result(
-    check_id: str,
-    label: str,
-    passed: bool,
-    summary: str,
-    *,
-    evidence: Sequence[str] = (),
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": check_id,
-        "label": label,
-        "status": "pass" if passed else "fail",
-        "summary": summary,
-        "evidence": list(evidence),
-        "details": details or {},
-    }
 
 
 def compatible_lab_stages() -> dict[str, list[dict[str, Any]]]:
