@@ -215,6 +215,14 @@ Reference
    :class: diagram-panel diagram-wide
 
 .. automodule:: agi_env.agi_env
+
+.. autoclass:: agi_env.agi_env.AgiEnv
+   :members:
+   :show-inheritance:
+
+.. autoexception:: agi_env.agi_env.AgiEnvBusyError
+
+.. autoclass:: agi_env.agi_env.ContentRenamer
    :members:
    :show-inheritance:
 
