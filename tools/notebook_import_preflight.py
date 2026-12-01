@@ -30,6 +30,7 @@ def _ensure_repo_on_path(repo_root: Path) -> None:
 
 _ensure_repo_on_path(REPO_ROOT)
 
+from agilab.evidence.report_checks import check_result as _check_result  # noqa: E402
 from agilab.notebook_pipeline_import import (  # noqa: E402
     DEFAULT_NOTEBOOK_RELATIVE_PATH,
     build_lab_stages_preview,
@@ -45,25 +46,6 @@ from agilab.notebook_pipeline_import import (  # noqa: E402
     write_notebook_import_view_plan,
 )
 from agilab.reuse_catalog import build_suggestion_report  # noqa: E402
-
-
-def _check_result(
-    check_id: str,
-    label: str,
-    passed: bool,
-    summary: str,
-    *,
-    evidence: Sequence[str] = (),
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    return {
-        "id": check_id,
-        "label": label,
-        "status": "pass" if passed else "fail",
-        "summary": summary,
-        "evidence": list(evidence),
-        "details": details or {},
-    }
 
 
 def _failure_report(notebook_path: Path, exc: Exception) -> dict[str, Any]:

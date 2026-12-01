@@ -1,5 +1,5 @@
 {
-  "file_count": 295,
+  "file_count": 292,
   "format_version": 3,
   "managed_target": "docs/source",
   "public_owned_digest_sha256": "39411e08f127c271781b7c71d36b6d2ac30ba1af9a73c59a947d32eded5bc71c",
@@ -18,5 +18,5 @@
   "source_hint": "docs/source",
   "source_status": "unavailable",
   "sync_tool": "tools/sync_docs_source.py",
-  "target_digest_sha256": "e7425ebecc0dd21c94c0ab8a4c1725f487ee5a1d8ed5ede80b288a2d328dbb8b"
+  "target_digest_sha256": "0029eb81c4399d0d943ca51307f767a7e8dca63fd4f6f8203dc1eebcaa0d4998"
 }
