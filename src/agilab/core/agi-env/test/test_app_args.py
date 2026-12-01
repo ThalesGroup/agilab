@@ -4,9 +4,11 @@ import subprocess
 import sys
 import time
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import agi_env.app_args as app_args_module
 import agi_env.runtime.atomic_write_support as atomic_write_module
+import tomlkit
 import tomllib
 import pytest
 from pydantic import BaseModel
@@ -360,6 +362,24 @@ def test_dump_model_to_toml_rejects_future_app_settings_contract(tmp_path: Path)
         ValueError, match="Unsupported app_settings.toml schema version 999"
     ):
         dump_model_to_toml(ExampleModel(), settings)
+
+
+def test_dump_model_to_toml_uses_tomli_w(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    settings = tmp_path / "config.toml"
+    settings.write_text('owner = "preserved"\n', encoding="utf-8")
+    model = ExampleModel(foo=9, bar="café")
+    dump = Mock(
+        side_effect=lambda data, stream: stream.write(tomlkit.dumps(data).encode("utf-8"))
+    )
+    monkeypatch.setitem(sys.modules, "tomli_w", SimpleNamespace(dump=dump))
+
+    dump_model_to_toml(model, settings)
+
+    payload = tomllib.loads(settings.read_text(encoding="utf-8"))
+    dump.assert_called_once()
+    assert dump.call_args.args[0] == payload
+    assert payload["owner"] == "preserved"
+    assert load_model_from_toml(ExampleModel, settings) == model
 
 
 def test_dump_model_to_toml_falls_back_to_tomlkit_when_tomli_w_missing(

@@ -1839,7 +1839,7 @@ def _agi_env_profile() -> list[CommandSpec]:
                 "--disable-warnings",
                 "-o",
                 "addopts=",
-                "--cov=agi_env",
+                "--cov",
                 "--cov-config=.coveragerc.agi-env",
                 "--cov-report=xml:coverage-agi-env.xml",
                 "src/agilab/core/agi-env/test",
