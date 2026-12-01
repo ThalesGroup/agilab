@@ -134,5 +134,9 @@ Reference
    :class: diagram-panel diagram-xl
 
 .. automodule:: agi_cluster.agi_distributor.agi_distributor
+
+.. autoclass:: agi_cluster.agi_distributor.agi_distributor.AGI
    :members:
    :show-inheritance:
+
+.. autofunction:: agi_cluster.agi_distributor.agi_distributor.wait
