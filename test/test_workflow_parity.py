@@ -250,7 +250,10 @@ def test_profile_commands_cover_expected_coverage_and_docs_contracts() -> None:
 
     assert agi_env.timeout_seconds == 20 * 60
     assert agi_env.env["COVERAGE_FILE"] == ".coverage.agi-env"
-    assert "--cov=agi_env" in agi_env.argv
+    assert [arg for arg in agi_env.argv if arg == "--cov" or arg.startswith("--cov=")] == [
+        "--cov"
+    ]
+    assert "--cov-config=.coveragerc.agi-env" in agi_env.argv
     assert "coverage-agi-env.xml" in " ".join(agi_env.argv)
     assert "./src/agilab/lib/agi-web" in _option_values(agi_env.argv, "--with-editable")
     assert not any("streamlit" in argument.lower() for argument in agi_env.argv)

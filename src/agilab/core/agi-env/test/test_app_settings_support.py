@@ -5,8 +5,11 @@ import sys
 import threading
 import time
 import tomllib
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
+import tomlkit
 
 import agi_env.app_settings_support as app_settings_module
 import agi_env.runtime.atomic_write_support as atomic_write_module
@@ -142,6 +145,25 @@ def test_prepare_app_settings_for_write_rejects_invalid_metadata():
         app_settings_module.prepare_app_settings_for_write(
             {"__meta__": {"schema": "agilab.app_settings.v2", "version": 2}}
         )
+
+
+def test_update_app_settings_uses_tomli_w(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    settings = tmp_path / "app_settings.toml"
+    settings.write_text('[args]\nmode = "preserved"\nanswer = 1\n', encoding="utf-8")
+    dump = Mock(
+        side_effect=lambda data, stream: stream.write(tomlkit.dumps(data).encode("utf-8"))
+    )
+    monkeypatch.setitem(sys.modules, "tomli_w", SimpleNamespace(dump=dump))
+
+    payload, changed = app_settings_module.update_app_settings_owned(
+        settings, {"args": {"answer": 42}}, owned_paths=[("args", "answer")]
+    )
+
+    assert changed
+    assert payload["args"] == {"mode": "preserved", "answer": 42}
+    assert app_settings_module.read_app_settings(settings) == payload
+    dump.assert_called_once()
+    assert dump.call_args.args[0] == payload
 
 
 def test_update_app_settings_serializes_disjoint_thread_updates(tmp_path: Path) -> None:

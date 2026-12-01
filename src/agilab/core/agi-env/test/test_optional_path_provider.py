@@ -43,6 +43,14 @@ def test_resolve_optional_path_uses_named_provider_and_expands_user(
     )
 
 
+def test_resolve_optional_path_returns_none_for_missing_named_provider():
+    entry_points = _SelectableEntryPoints(
+        (_FakeEntryPoint("other", "demo:other", lambda: "/ignored"),)
+    )
+
+    assert resolve_optional_path("pages", entry_points_fn=lambda: entry_points) is None
+
+
 def test_resolve_optional_path_ignores_broken_providers_and_supports_mapping_api(
     tmp_path: Path,
 ):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+from configparser import ConfigParser
 import importlib.util
 from pathlib import Path, PurePosixPath
 import re
@@ -108,6 +109,22 @@ def test_agi_env_coverage_installs_native_ui_source_dependency() -> None:
 
     assert "--with-editable ./src/agilab/lib/agi-web" in run_block
     assert "--with streamlit" not in run_block
+
+
+def test_agi_env_coverage_uses_configured_source_directory() -> None:
+    run_block = _agi_env_run_block()
+    pytest_command = run_block.split("python -m pytest", 1)[1].split(
+        "src/agilab/core/agi-env/test", 1
+    )[0]
+    args = shlex.split(pytest_command.replace("\\\n", " "))
+    assert [arg for arg in args if arg == "--cov" or arg.startswith("--cov=")] == [
+        "--cov"
+    ]
+    assert f"--cov-config={AGI_ENV_COVERAGE_CONFIG}" in args
+
+    config = ConfigParser()
+    config.read(AGI_ENV_COVERAGE_CONFIG, encoding="utf-8")
+    assert config["run"]["source"].split() == ["src/agilab/core/agi-env/src/agi_env"]
 
 
 def test_agi_env_coverage_excludes_ipython_signature_compatibility_line() -> None:

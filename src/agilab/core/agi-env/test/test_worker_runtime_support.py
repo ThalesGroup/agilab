@@ -65,6 +65,40 @@ def test_configure_worker_runtime_resolves_builtin_worker_copy(tmp_path: Path):
     assert env.manager_path == builtin_app / "src" / "flight_telemetry" / "flight_telemetry.py"
 
 
+def test_configure_worker_runtime_resolves_installed_project_worker(tmp_path: Path):
+    env = _dummy_env(tmp_path)
+    installed_root = tmp_path / "installed"
+    installed_app = installed_root / "demo_project"
+    wrong_app = installed_root / "other_project"
+    for project in (installed_app, wrong_app):
+        worker_dir = project / "src" / "demo_worker"
+        worker_dir.mkdir(parents=True)
+        (worker_dir / "demo_worker.py").write_text(
+            "class DemoWorker: pass\n", encoding="utf-8"
+        )
+    env.installed_app_project_paths = (None, wrong_app, str(installed_app))
+
+    configure_worker_runtime(
+        env,
+        target="demo",
+        home_abs=tmp_path / "home",
+        apps_path=tmp_path / "apps",
+        apps_root=tmp_path / "apps",
+        envars={},
+        requested_active_app=env.active_app,
+        ensure_dir_fn=lambda path: Path(path).mkdir(parents=True, exist_ok=True) or Path(path),
+        normalize_path_fn=str,
+        parse_int_env_value_fn=lambda *_args, **_kwargs: 0,
+        python_supports_free_threading_fn=lambda: False,
+        logger=mock.Mock(),
+        sys_path=[],
+    )
+
+    assert env.active_app == installed_app.resolve()
+    assert env.builtin_apps_path == installed_root
+    assert env.worker_path == installed_app / "src" / "demo_worker" / "demo_worker.py"
+
+
 def test_configure_worker_runtime_prefers_packaged_worker_sources(tmp_path: Path):
     env = _dummy_env(tmp_path)
     home_abs = tmp_path / "home"
