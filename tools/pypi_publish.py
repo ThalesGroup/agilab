@@ -1496,14 +1496,16 @@ def update_release_badge_for_project(
     package_name: str,
     toml_path: pathlib.Path,
     project_dir: pathlib.Path,
+    *,
+    include_static_badge: bool = True,
 ) -> bool:
     if not toml_path.exists():
         return False
     version = get_version_from_pyproject(toml_path)
-    return update_badge(project_dir / "README.md", package_name, version) | update_static_badge(
-        static_badge_path(package_name),
-        version,
-    )
+    touched = update_badge(project_dir / "README.md", package_name, version)
+    if include_static_badge:
+        touched |= update_static_badge(static_badge_path(package_name), version)
+    return touched
 
 
 @dataclass(frozen=True)
@@ -3148,7 +3150,8 @@ def _run_publisher():
 
         # Update README badges before building so the packaged long_description
         # and uploaded PyPI page embed the new versioned badge immediately.
-        update_selected_badges(selected_core_entries, build_umbrella)
+        # A build-only run keeps the umbrella badge tied to the published release proof.
+        update_selected_badges(selected_core_entries, build_umbrella and not cfg.build_only)
 
         all_files: List[str] = []
 
@@ -3191,7 +3194,12 @@ def _run_publisher():
                 pins,
                 selected_release_versions=package_versions,
             )
-            update_release_badge_for_project(UMBRELLA[0], umbrella_toml, UMBRELLA[2])
+            update_release_badge_for_project(
+                UMBRELLA[0],
+                umbrella_toml,
+                UMBRELLA[2],
+                include_static_badge=not cfg.build_only,
+            )
             if cfg.dry_run:
                 print(f"[build] umbrella: (dry-run would build {cfg.dist} artifacts for {package_version})")
                 root_files = []

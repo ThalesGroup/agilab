@@ -534,7 +534,10 @@ def test_docs_workflow_profile_check_reports_expected_sphinx_command() -> None:
     assert "tools/release_proof_report.py" in release_proof_argv
     assert sphinx_argv[-2:] == ["docs/source", "docs/html"]
     assert "sphinx" in sphinx_argv
-    assert "myst-parser" in sphinx_argv
+    requirements_path = sphinx_argv[sphinx_argv.index("--with-requirements") + 1]
+    assert requirements_path == "docs/sphinx-build-requirements.txt"
+    requirements = MODULE_PATH.parents[1] / requirements_path
+    assert "myst-parser" in requirements.read_text(encoding="utf-8").splitlines()
 
 
 def test_production_readiness_workflow_profile_writes_artifact_contract() -> None:
