@@ -23,7 +23,7 @@ each kind of feedback to what can be learned and which criterion to optimize.
          Semi-supervised learning shows the shared input cloud with tags
          on some points and uses labeled pairs and unlabeled inputs.
 
-   AGILAB Framework Solution and its learning settings.
+   ML solution and its learning settings.
    Diagram by Jean-Pierre MORARD.
 
 A label :math:`y_i \in \mathcal{Y}` is the observed target paired with an
