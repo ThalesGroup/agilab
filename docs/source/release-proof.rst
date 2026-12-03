@@ -32,13 +32,13 @@ Current public release
    * - Hosted demo
      - `jpmorard/agilab <https://huggingface.co/spaces/jpmorard/agilab>`__ at Space commit ``f3961cad08e5332e77dfab3a6cdda1c8308f70cb``
    * - Public guardrails
-     - `repo-guardrails run 38274133339 <https://github.com/ThalesGroup/agilab/actions/runs/38274133339>`__ at commit ``a331e22acc1f`` passed repository guardrails for the release-proof metadata merge; skipped jobs remain out of scope unless separately evidenced
+     - `repo-guardrails run 42046199451 <https://github.com/ThalesGroup/agilab/actions/runs/42046199451>`__ at commit ``d9a7d853dd8f`` successful historical public guardrails run on the linked main revision; skipped jobs remain out of scope
    * - Docs source guard
-     - `docs-source-guard run 38274133146 <https://github.com/ThalesGroup/agilab/actions/runs/38274133146>`__ at commit ``a331e22acc1f`` passed docs mirror and release-proof consistency checks for the release-proof metadata merge; canonical private-source drift is not checked by public CI
+     - `docs-source-guard run 41897797529 <https://github.com/ThalesGroup/agilab/actions/runs/41897797529>`__ at commit ``7fa4e7be75c8`` successful historical docs source guard on the linked main revision; public target integrity only
    * - Docs publish
-     - `docs-publish run 38274133371 <https://github.com/ThalesGroup/agilab/actions/runs/38274133371>`__ at commit ``a331e22acc1f`` deployed the release-proof metadata merge to public documentation
+     - `docs-publish run 43579939959 <https://github.com/ThalesGroup/agilab/actions/runs/43579939959>`__ at commit ``559484486539`` successful Pages deployment of the linked November 14 documentation build
    * - Coverage
-     - `coverage run 38254954532 <https://github.com/ThalesGroup/agilab/actions/runs/38254954532>`__ at commit ``bb343922fc2d`` historical 2026.10.12 coverage baseline; project coverage 95.08%, agi-gui 95.92%; this is not a coverage measurement for the current release source
+     - `coverage run 42034249564 <https://github.com/ThalesGroup/agilab/actions/runs/42034249564>`__ at commit ``81d43cf6d163`` successful historical coverage workflow on the linked main revision; no coverage claim for the current source or release
    * - PyPI publish
      - `pypi-publish run 41460902153 <https://github.com/ThalesGroup/agilab/actions/runs/41460902153/attempts/1>`__ at commit ``d13af54e2d41`` publication workflow for the recorded release commit; see the linked attempt for its final result
 

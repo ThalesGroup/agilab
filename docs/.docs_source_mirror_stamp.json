@@ -1,8 +1,8 @@
 {
-  "file_count": 292,
+  "file_count": 298,
   "format_version": 3,
   "managed_target": "docs/source",
-  "public_owned_digest_sha256": "39411e08f127c271781b7c71d36b6d2ac30ba1af9a73c59a947d32eded5bc71c",
+  "public_owned_digest_sha256": "911ba6dd5cb3939267652f80f7e5884e53b7d13cf49858f54bad3f00f2fd675b",
   "public_owned_exclusions": [
     "data/release_proof.toml",
     "data/ui_robot_evidence.json",
@@ -10,13 +10,13 @@
   ],
   "public_owned_file_count": 3,
   "public_owned_files_sha256": {
-    "data/release_proof.toml": "a0efcce4edf125e100faaa8522f3578b5dc40607a94c82aa3b4b20c80267032b",
+    "data/release_proof.toml": "308eff833bce1cf91ee01ddd1738aac3b192e41a8d59b467a888d5e5493021fe",
     "data/ui_robot_evidence.json": "18c47a02a0122f6de1dbcffbdee31b6ed4eb53223d0dcb44b9a64bdc07e0dbac",
-    "release-proof.rst": "534507a054950d21875717ec547f07ba366fe534c2a139616bb22891b1c972b0"
+    "release-proof.rst": "06a0b5c61e61a105059a5ae439143924d1c3656b4f6625eeea81b9d661ac8f71"
   },
   "source_digest_sha256": null,
   "source_hint": "docs/source",
   "source_status": "unavailable",
   "sync_tool": "tools/sync_docs_source.py",
-  "target_digest_sha256": "19e95f48a0872d00a4e5fc827aa40ab504056943f822c7b93b05e8f7e306c342"
+  "target_digest_sha256": "30f364f6ab686406f50abdbda20dd7e4dbdce495c510f04f1b63a185f8c49f8c"
 }
