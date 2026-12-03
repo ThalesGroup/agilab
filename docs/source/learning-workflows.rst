@@ -21,7 +21,7 @@ each kind of feedback to what can be learned and which criterion to optimize.
          sequence. Reinforcement learning learns a policy from states,
          actions, and rewards.
 
-   Learning :math:`Y = F(X)` across four learning settings.
+   Four learning settings and their objectives.
    Diagram by Jean-Pierre MORARD.
 
 Self-supervised Transformer pretraining
