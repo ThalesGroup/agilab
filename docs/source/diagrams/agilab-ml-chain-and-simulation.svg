@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1470" viewBox="0 0 1600 1470" xml:lang="en" role="img" aria-labelledby="figure-title figure-desc" fill="#182F42">
+<title id="figure-title">AGILAB ML Chain + Simulation</title>
+<desc id="figure-desc">Jean-Pierre MORARD shows AGILAB running machine learning pipelines and simulations in a common workflow. The partitioner splits large data and Dask distributes work. MLflow records experiments for comparison and reproducibility. React provides the browser interface. agi-core provides the Python software development kit and application programming interface. Notebook import and export support editing and rerunning an executable workflow in Jupyter.</desc>
+<style>
+text { font-family: "Avenir Next","Helvetica Neue",Arial,sans-serif; }
+.masthead-title { font-size: 61px; font-weight: 700; letter-spacing: -1.5px; fill: #FFF; }
+.masthead-lead { font-size: 28px; font-weight: 500; fill: #DCEAF3; }
+.byline { font-size: 22px; font-weight: 600; fill: #DCEAF3; }
+.column { font-size: 24px; font-weight: 700; fill: #364F64; }
+.setting { font-size: 33px; font-weight: 700; fill: currentColor; }
+.lead { font-size: 27px; font-weight: 700; }
+.detail { font-size: 22px; font-weight: 500; fill: #334B60; }
+.output-title { font-size: 27px; font-weight: 700; fill: #344D87; }
+.output-detail { font-size: 21px; font-weight: 500; fill: #334B60; }
+.node-label { font-size: 20px; font-weight: 650; fill: currentColor; }
+.symbol,.symbol-flow,.flow { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.symbol,.symbol-flow { stroke: currentColor; } .flow { stroke: #526982; stroke-width: 3; }
+.flow-node { font-size: 27px; font-weight: 700; fill: #182F42; }
+.flow-primary { font-size: 33px; font-weight: 700; fill: #FFF; }
+.flow-detail { font-size: 22px; font-weight: 600; fill: #DCEAF3; }
+.flow-secondary { font-size: 21px; font-weight: 550; fill: #42586E; }
+</style>
+<rect width="1600" height="1470" fill="#F4F7FA"/>
+<rect width="1600" height="192" fill="#142D43"/>
+<path d="M0 191H1600" stroke="#BAD6E4" stroke-width="2"/>
+<rect x="86" y="44" width="7" height="108" rx="3.5" fill="#91CCD7"/>
+<text x="112" y="107" class="masthead-title">AGILAB ML Chain + Simulation</text>
+<text x="114" y="149" class="masthead-lead">Run at scale, inspect results, and keep the workflow reusable.</text>
+<text x="1515" y="78" class="byline" text-anchor="end">Jean-Pierre MORARD</text>
+<g role="group" aria-label="AGILAB workflow">
+<rect x="119" y="215" width="1417" height="163" rx="20" fill="#FCFDFE" stroke="#C4D4E1" stroke-width="2"/>
+<rect x="150" y="250" width="353" height="94" rx="14" fill="#EAF1F6"/>
+<text x="326" y="294" class="flow-node" text-anchor="middle">ML or simulation</text>
+<text x="326" y="324" class="flow-secondary" text-anchor="middle">Data and workflow stages</text>
+<path class="flow" d="M505 296h79m-8-6 8 6-8 6"/>
+<rect x="591" y="235" width="410" height="124" rx="15" fill="#142D43"/>
+<text x="796" y="288" class="flow-primary" text-anchor="middle">AGILAB workflow</text>
+<text x="796" y="324" class="flow-detail" text-anchor="middle">Run stages and capture evidence</text>
+<path class="flow" d="M1004 296h91m-8-6 8 6-8 6"/>
+<rect x="1102" y="250" width="404" height="94" rx="14" fill="#EAF1F6"/>
+<text x="1304" y="294" class="flow-node" text-anchor="middle">Outputs + run evidence</text>
+<text x="1304" y="324" class="flow-secondary" text-anchor="middle">Artifacts and run metadata</text>
+<path d="M796 359v35q0 12-12 12H99q-12 0-12 12v893" fill="none" stroke="#8A9CC7" stroke-width="2.5" stroke-linecap="round"/>
+</g>
+<text x="149" y="443" class="column">Component</text>
+<text x="639" y="443" class="column">What it does</text>
+<text x="1154" y="443" class="column">What it produces</text>
+<path d="M87 551H119" stroke="#165D77" stroke-width="2.5"/>
+<circle cx="87" cy="551" r="5.5" fill="#165D77" stroke="#F4F7FA" stroke-width="2"/>
+<g transform="translate(0 464)" color="#165D77">
+<rect x="119" y="0" width="1417" height="174" rx="20" fill="#E5F0F6" stroke="#B8D3E0" stroke-width="2"/>
+<path d="M603 30v114" stroke="#B8D3E0" stroke-width="2"/>
+<rect x="1112" y="25" width="396" height="124" rx="12" fill="#F9FAFE"/>
+<rect x="1133" y="49" width="4" height="75" rx="2" fill="#8A9CC7"/>
+<text x="149" y="50" class="setting">Partitioner + Dask</text>
+<g class="symbol" aria-hidden="true"><rect x="207" y="84" width="38" height="29" rx="5" fill="#FFF"/><path d="M207 94h38m-38 9h38m-26-19v29m13-29v29"/><path class="symbol-flow" d="M254 99h66m-8-6 8 6-8 6"/><rect x="336" y="86" width="10" height="26" rx="2.5" fill="#FFF"/><rect x="352" y="86" width="10" height="26" rx="2.5" fill="#FFF"/><rect x="368" y="86" width="10" height="26" rx="2.5" fill="#FFF"/><path class="symbol-flow" d="M390 99h64m-8-6 8 6-8 6"/><path d="M477 99h46"/><rect x="474" y="90" width="12" height="18" rx="3" fill="#FFF"/><rect x="494" y="90" width="12" height="18" rx="3" fill="#FFF"/><rect x="514" y="90" width="12" height="18" rx="3" fill="#FFF"/></g><text x="226" y="145" class="node-label" text-anchor="middle">Dataset</text><text x="357" y="145" class="node-label" text-anchor="middle">Partitions</text><text x="500" y="145" class="node-label" text-anchor="middle">Workers</text>
+<text x="639" y="63" class="lead">Scale large workloads</text><text x="639" y="100" class="detail">Split data into partitions.</text><text x="639" y="128" class="detail">Distribute the work with Dask.</text>
+<text x="1154" y="77" class="output-title">Distributed execution</text>
+<text x="1154" y="113" class="output-detail">Collect outputs from workers.</text>
+</g>
+<path d="M87 741H119" stroke="#126754" stroke-width="2.5"/>
+<circle cx="87" cy="741" r="5.5" fill="#126754" stroke="#F4F7FA" stroke-width="2"/>
+<g transform="translate(0 654)" color="#126754">
+<rect x="119" y="0" width="1417" height="174" rx="20" fill="#E7F2EE" stroke="#B9D7CC" stroke-width="2"/>
+<path d="M603 30v114" stroke="#B9D7CC" stroke-width="2"/>
+<rect x="1112" y="25" width="396" height="124" rx="12" fill="#F9FAFE"/>
+<rect x="1133" y="49" width="4" height="75" rx="2" fill="#8A9CC7"/>
+<text x="149" y="50" class="setting">MLflow</text>
+<g class="symbol" aria-hidden="true"><rect x="197" y="82" width="44" height="34" rx="5" fill="#FFF"/><path d="M206 106l7-9 7 4 11-11"/><path class="symbol-flow" d="M263 99h176m-8-6 8 6-8 6"/><rect x="478" y="80" width="30" height="38" rx="5" fill="#FFF"/><path d="M485 91h16m-16 8h16m-16 8h10"/></g><text x="219" y="145" class="node-label" text-anchor="middle">Run</text><text x="493" y="145" class="node-label" text-anchor="middle">Tracking record</text>
+<text x="639" y="77" class="lead">Support reproducible runs</text><text x="639" y="113" class="detail">Log parameters, metrics, and artifacts.</text>
+<text x="1154" y="77" class="output-title">Experiment record</text>
+<text x="1154" y="113" class="output-detail">Compare recorded runs.</text>
+</g>
+<path d="M87 931H119" stroke="#38657F" stroke-width="2.5"/>
+<circle cx="87" cy="931" r="5.5" fill="#38657F" stroke="#F4F7FA" stroke-width="2"/>
+<g transform="translate(0 844)" color="#38657F">
+<rect x="119" y="0" width="1417" height="174" rx="20" fill="#EAF1F6" stroke="#C1D3E0" stroke-width="2"/>
+<path d="M603 30v114" stroke="#C1D3E0" stroke-width="2"/>
+<rect x="1112" y="25" width="396" height="124" rx="12" fill="#F9FAFE"/>
+<rect x="1133" y="49" width="4" height="75" rx="2" fill="#8A9CC7"/>
+<text x="149" y="50" class="setting">React web UI</text>
+<g class="symbol" aria-hidden="true"><rect x="197" y="83" width="44" height="32" rx="5" fill="#FFF"/><path d="M206 92h26m-26 7h26m-26 7h26"/><circle cx="214" cy="92" r="2.7" fill="#FFF"/><circle cx="225" cy="99" r="2.7" fill="#FFF"/><circle cx="213" cy="106" r="2.7" fill="#FFF"/><path class="symbol-flow" d="M263 99h176m-8-6 8 6-8 6"/><rect x="471" y="82" width="44" height="34" rx="5" fill="#FFF"/><path d="M480 106l7-9 7 4 11-11"/></g><text x="219" y="145" class="node-label" text-anchor="middle">Run controls</text><text x="493" y="145" class="node-label" text-anchor="middle">Results</text>
+<text x="639" y="77" class="lead">Configure and inspect runs</text><text x="639" y="113" class="detail">Manage workflows in the browser.</text>
+<text x="1154" y="77" class="output-title">Interactive analysis</text>
+<text x="1154" y="113" class="output-detail">Explore outputs and evidence.</text>
+</g>
+<path d="M87 1121H119" stroke="#395B88" stroke-width="2.5"/>
+<circle cx="87" cy="1121" r="5.5" fill="#395B88" stroke="#F4F7FA" stroke-width="2"/>
+<g transform="translate(0 1034)" color="#395B88">
+<rect x="119" y="0" width="1417" height="174" rx="20" fill="#EAEFF8" stroke="#C4D0E8" stroke-width="2"/>
+<path d="M603 30v114" stroke="#C4D0E8" stroke-width="2"/>
+<rect x="1112" y="25" width="396" height="124" rx="12" fill="#F9FAFE"/>
+<rect x="1133" y="49" width="4" height="75" rx="2" fill="#8A9CC7"/>
+<text x="149" y="50" class="setting">agi-core</text>
+<g class="symbol" aria-hidden="true"><rect x="195" y="83" width="48" height="32" rx="5" fill="#FFF"/><path d="M210 93l-6 6 6 6m18-12l6 6-6 6m-7-13l-4 14"/><path class="symbol-flow" d="M263 99h176m-8-6 8 6-8 6"/><path d="M475 99h36"/><rect x="468.5" y="91" width="11" height="16" rx="2" fill="#FFF"/><rect x="487.5" y="89" width="11" height="20" rx="2" fill="#FFF"/><rect x="506.5" y="87" width="11" height="24" rx="2" fill="#FFF"/></g><text x="219" y="145" class="node-label" text-anchor="middle">Python</text><text x="493" y="145" class="node-label" text-anchor="middle">Workflow stages</text>
+<text x="639" y="77" class="lead">Use the Python SDK and API</text><text x="639" y="113" class="detail">Run stages programmatically.</text>
+<text x="1154" y="77" class="output-title">Executable workflow</text>
+<text x="1154" y="113" class="output-detail">Reuse the core runtime contract.</text>
+</g>
+<path d="M87 1311H119" stroke="#574586" stroke-width="2.5"/>
+<circle cx="87" cy="1311" r="5.5" fill="#574586" stroke="#F4F7FA" stroke-width="2"/>
+<g transform="translate(0 1224)" color="#574586">
+<rect x="119" y="0" width="1417" height="174" rx="20" fill="#EFEBF7" stroke="#D0C5E5" stroke-width="2"/>
+<path d="M603 30v114" stroke="#D0C5E5" stroke-width="2"/>
+<rect x="1112" y="25" width="396" height="124" rx="12" fill="#F9FAFE"/>
+<rect x="1133" y="49" width="4" height="75" rx="2" fill="#8A9CC7"/>
+<text x="149" y="50" class="setting">Notebook import/export</text>
+<g class="symbol" aria-hidden="true"><rect x="202" y="78" width="34" height="42" rx="5" fill="#FFF"/><path d="M210 78v42m7-28h11m-11 8h11m-11 8h8"/><path class="symbol-flow" d="M263 92h176m-8-6 8 6-8 6"/><path d="M439 106H263m8-5-8 5 8 5" class="symbol"/><path d="M475 99h36"/><rect x="468.5" y="91" width="11" height="16" rx="2" fill="#FFF"/><rect x="487.5" y="89" width="11" height="20" rx="2" fill="#FFF"/><rect x="506.5" y="87" width="11" height="24" rx="2" fill="#FFF"/></g><text x="219" y="145" class="node-label" text-anchor="middle">Jupyter .ipynb</text><text x="493" y="145" class="node-label" text-anchor="middle">AGILAB</text>
+<text x="639" y="77" class="lead">Keep workflows reusable</text><text x="639" y="113" class="detail">Import notebooks and export runnable ones.</text>
+<text x="1154" y="77" class="output-title">Portable notebook</text>
+<text x="1154" y="113" class="output-detail">Open, edit, and rerun in Jupyter.</text>
+</g>
+</svg>

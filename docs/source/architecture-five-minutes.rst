@@ -34,6 +34,23 @@ Global architecture map
    entry points, local execution, distributed execution, evidence, and the
    notebook export exit path.
 
+Machine learning and simulation workflows
+-----------------------------------------
+
+.. figure:: diagrams/agilab-ml-chain-and-simulation.png
+   :alt: AGILAB runs machine learning and simulation workflows. The diagram
+         shows partitioning and Dask distribution, MLflow tracking, the React
+         interface, the agi-core Python API, and notebook import and export.
+   :class: diagram-panel diagram-hero
+
+   AGILAB ML Chain + Simulation. Diagram by Jean-Pierre MORARD.
+   :download:`Editable SVG <diagrams/agilab-ml-chain-and-simulation.svg>`.
+
+The :download:`ML Workflows and Tokki Orchestration poster <diagrams/ml-workflows-and-tokki-orchestration-poster.png>`
+brings together :doc:`learning-workflows`, the AGILAB toolchain, and
+`Tokki orchestration <https://github.com/jpmorard/tokki-public>`__.
+:download:`Editable poster SVG <diagrams/ml-workflows-and-tokki-orchestration-poster.svg>`.
+
 One control path
 ----------------
 

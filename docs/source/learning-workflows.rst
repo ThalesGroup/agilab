@@ -25,6 +25,7 @@ each kind of feedback to what can be learned and which criterion to optimize.
 
    ML solution and its learning settings.
    Diagram by Jean-Pierre MORARD.
+   :download:`Editable SVG <diagrams/learning-y-from-x.svg>`.
 
 A label :math:`y_i \in \mathcal{Y}` is the observed target paired with an
 input :math:`x_i \in \mathcal{X}`. Labeled pairs
