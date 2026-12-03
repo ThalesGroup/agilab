@@ -15,12 +15,31 @@ Start with the information available to train the model. The diagram connects
 each kind of feedback to what can be learned and which criterion to optimize.
 
 .. figure:: diagrams/learning-y-from-x.png
-   :alt: Supervised learning minimizes prediction loss from paired inputs and
-         targets. Unsupervised learning infers structure from inputs.
-         Reinforcement learning uses states, actions, and rewards to optimize
-         a policy.
+   :alt: Supervised learning uses paired inputs and targets. Unsupervised
+         learning infers structure from inputs. Self-supervised Transformer
+         pretraining derives context and target tokens from the same
+         sequence. Reinforcement learning learns a policy from states,
+         actions, and rewards.
 
-   Learning :math:`Y = F(X)` across three learning settings.
+   Learning :math:`Y = F(X)` across four learning settings.
+
+Self-supervised Transformer pretraining
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+Self-supervised learning derives training targets from the input itself.
+For token prediction during Transformer pretraining, let :math:`C_t` be the
+visible context for position :math:`t` and :math:`x_t` the target token
+from the same sequence. Over the selected prediction positions
+:math:`\mathcal{T}`, the training loss is
+
+.. math::
+
+   \mathcal{L}(\theta) = -\sum_{t\in\mathcal{T}} \log p_\theta(x_t\mid C_t).
+
+The context contains the preceding tokens for causal prediction or the
+visible surrounding tokens for masked prediction.
+`Causal pretraining <https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf>`__ · `Masked pretraining <https://arxiv.org/abs/1810.04805>`__
 
 Training vs inference
 ---------------------
