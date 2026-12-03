@@ -24,6 +24,12 @@ each kind of feedback to what can be learned and which criterion to optimize.
    ML solutions alternatives and their objectives.
    Diagram by Jean-Pierre MORARD.
 
+A label :math:`y_i \in \mathcal{Y}` is the observed target paired with an
+input :math:`x_i \in \mathcal{X}`. Labeled pairs
+:math:`\{(x_i,y_i)\}_{i=1}^{n_L}` + unlabeled inputs
+:math:`\{x_j\}_{j=1}^{n_U}` → `semi-supervised learning
+<https://scikit-learn.org/stable/modules/semi_supervised.html>`__.
+
 Self-supervised Transformer pretraining
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
