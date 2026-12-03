@@ -8,6 +8,20 @@ This page is a conceptual guide. It explains how AGILab can structure
 **training**, **inference**, **continuous learning**, and **federated
 learning** workflows. It is not part of the newcomer path.
 
+Choose a learning setting
+-------------------------
+
+Start with the information available to train the model. The diagram connects
+each kind of feedback to what can be learned and which criterion to optimize.
+
+.. figure:: diagrams/learning-y-from-x.png
+   :alt: Supervised learning minimizes prediction loss from paired inputs and
+         targets. Unsupervised learning infers structure from inputs.
+         Reinforcement learning uses states, actions, and rewards to optimize
+         a policy.
+
+   Learning :math:`Y = F(X)` across three learning settings.
+
 Training vs inference
 ---------------------
 
