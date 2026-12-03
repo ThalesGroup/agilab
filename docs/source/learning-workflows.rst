@@ -15,20 +15,27 @@ Start with the information available to train the model. The diagram connects
 each kind of feedback to what can be learned and which criterion to optimize.
 
 .. figure:: diagrams/learning-y-from-x.png
-   :alt: Supervised learning uses paired inputs and targets. Unsupervised
-         learning infers structure from inputs. Self-supervised Transformer
-         pretraining derives context and target tokens from the same
-         sequence. Reinforcement learning learns a policy from states,
-         actions, and rewards.
+   :alt: Supervised and unsupervised learning show the same input cloud,
+         with observed target tags for supervised learning and inferred
+         structure for unsupervised learning. Self-supervised Transformer
+         pretraining derives context and target tokens from a sequence.
+         Reinforcement learning uses states, actions, and rewards.
+         Semi-supervised learning shows the shared input cloud with tags
+         on some points and uses labeled pairs and unlabeled inputs.
 
-   ML solutions alternatives and their objectives.
+   AGILAB Framework Solution and its learning settings.
    Diagram by Jean-Pierre MORARD.
 
 A label :math:`y_i \in \mathcal{Y}` is the observed target paired with an
 input :math:`x_i \in \mathcal{X}`. Labeled pairs
-:math:`\{(x_i,y_i)\}_{i=1}^{n_L}` + unlabeled inputs
-:math:`\{x_j\}_{j=1}^{n_U}` → `semi-supervised learning
+:math:`\mathcal{D}_{\mathrm{L}}=\{(x_i,y_i)\}_{i=1}^{n_L}` + unlabeled inputs
+:math:`\mathcal{D}_{\mathrm{U}}=\{x_j\}_{j=1}^{n_U}` → `semi-supervised learning
 <https://scikit-learn.org/stable/modules/semi_supervised.html>`__.
+
+The criterion in row 5 combines the labeled loss :math:`\mathcal{L}_{\mathrm{L}}`
+with an unlabeled objective :math:`\mathcal{L}_{\mathrm{U}}` weighted by
+:math:`\lambda \geq 0`. `Weighted objective reference
+<https://arxiv.org/abs/2001.07685>`__.
 
 Self-supervised Transformer pretraining
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
