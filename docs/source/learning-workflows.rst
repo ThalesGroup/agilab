@@ -26,6 +26,52 @@ each kind of feedback to what can be learned and which criterion to optimize.
    ML solution and its learning settings.
    Diagram by Jean-Pierre MORARD.
    :download:`Editable SVG <diagrams/learning-y-from-x.svg>`.
+   See the :ref:`equivalent table <learning-setting-criteria>` for the
+   information, result, and criterion in each setting.
+
+.. _learning-setting-criteria:
+
+.. list-table:: Learning settings and their criteria
+   :header-rows: 1
+   :stub-columns: 1
+
+   * - Learning setting
+     - Available information
+     - Learned result
+     - Criterion
+   * - Supervised learning
+     - Observed input–target pairs :math:`\{(x_i,y_i)\}_{i=1}^{n}`.
+     - A predictive function :math:`F:\mathcal{X}\to\mathcal{Y}`.
+     - Minimize mean prediction loss
+       :math:`\min_F\;n^{-1}\sum_{i=1}^{n}\ell(F(x_i),y_i)`.
+   * - Unsupervised learning
+     - Observed inputs :math:`\{x_i\}_{i=1}^{n}`.
+     - Structure :math:`Z=F(X)` inferred from the inputs :math:`X`.
+     - Minimize a structure objective using only the inputs
+       :math:`\min_F\;\mathcal{J}(F;x_1,\ldots,x_n)`.
+   * - Self-supervised Transformer pretraining
+     - Context :math:`C_t` and target token :math:`x_t` from the same
+       observed sequence.
+     - A model of the token distribution given the context
+       :math:`p_\theta(\,\cdot\mid C_t)`.
+     - Minimize the negative log-likelihood of the selected target tokens
+       :math:`\min_\theta\;\left[-\sum_{t\in\mathcal{T}}
+       \log p_\theta(x_t\mid C_t)\right]`.
+   * - Reinforcement learning
+     - State :math:`X_t`, action :math:`Y_t`, next state
+       :math:`X_{t+1}` and reward :math:`R_t`.
+     - A policy that selects actions given the current state
+       :math:`Y_t\sim\pi(\cdot\mid X_t)`.
+     - Maximize the expected discounted sum of rewards
+       :math:`\max_\pi\;\mathbb{E}_\pi\!\left[\sum_{t\geq 0}\gamma^tR_t\right]`.
+   * - Semi-supervised learning
+     - Labeled pairs :math:`\mathcal{D}_{\mathrm{L}}` and unlabeled
+       inputs :math:`\mathcal{D}_{\mathrm{U}}`.
+     - A predictive function :math:`F:\mathcal{X}\to\mathcal{Y}`
+       trained using both sets.
+     - Minimize the labeled loss plus a weighted unlabeled objective
+       :math:`\min_F\,[\mathcal{L}_{\mathrm{L}}(F)+
+       \lambda\mathcal{L}_{\mathrm{U}}(F)]`.
 
 A label :math:`y_i \in \mathcal{Y}` is the observed target paired with an
 input :math:`x_i \in \mathcal{X}`. Labeled pairs
@@ -33,7 +79,7 @@ input :math:`x_i \in \mathcal{X}`. Labeled pairs
 :math:`\mathcal{D}_{\mathrm{U}}=\{x_j\}_{j=1}^{n_U}` → `semi-supervised learning
 <https://scikit-learn.org/stable/modules/semi_supervised.html>`__.
 
-The criterion in row 5 combines the labeled loss :math:`\mathcal{L}_{\mathrm{L}}`
+The semi-supervised criterion combines the labeled loss :math:`\mathcal{L}_{\mathrm{L}}`
 with an unlabeled objective :math:`\mathcal{L}_{\mathrm{U}}` weighted by
 :math:`\lambda \geq 0`. `Weighted objective reference
 <https://arxiv.org/abs/2001.07685>`__.
