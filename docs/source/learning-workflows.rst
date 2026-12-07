@@ -14,7 +14,7 @@ Choose a learning setting
 Start with the information available to train the model. The diagram connects
 each kind of feedback to what can be learned and which criterion to optimize.
 
-.. figure:: diagrams/learning-y-from-x.png
+.. figure:: diagrams/learning-y-from-x.svg
    :alt: Supervised and unsupervised learning show the same input cloud,
          with observed target tags for supervised learning and inferred
          structure for unsupervised learning. Self-supervised Transformer
@@ -23,11 +23,17 @@ each kind of feedback to what can be learned and which criterion to optimize.
          Semi-supervised learning shows the shared input cloud with tags
          on some points and uses labeled pairs and unlabeled inputs.
 
-   ML solution and its learning settings.
+   ML solution and its learning settings. The fourth column explains the notation.
    Diagram by Jean-Pierre MORARD.
    :download:`Editable SVG <diagrams/learning-y-from-x.svg>`.
    See the :ref:`equivalent table <learning-setting-criteria>` for the
    information, result, and criterion in each setting.
+
+In :math:`p_\theta(\cdot\mid C_t)`, the dot stands for any candidate
+token :math:`x` given context :math:`C_t`. In :math:`\pi(\cdot\mid X_t)`,
+it stands for any action :math:`y` available in state :math:`X_t`. In the
+unsupervised row, :math:`\min_F \mathcal{J}` selects the model
+:math:`F` that gives the lowest structure score for the fixed inputs.
 
 .. _learning-setting-criteria:
 
