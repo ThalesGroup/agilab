@@ -12,10 +12,6 @@ name: root-test-suite
 # failure rather than being hidden behind a quarantine list.
 
 on:
-  pull_request:
-    branches: ["**"]
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:

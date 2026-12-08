@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -60,6 +60,20 @@ async function changeInput(input, value) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+
+test("the shipped Python host embeds the pinned DOMPurify version", async () => {
+  const [packageText, lockText, bundleText] = await Promise.all([
+    readFile(new URL("package.json", import.meta.url), "utf8"),
+    readFile(new URL("package-lock.json", import.meta.url), "utf8"),
+    readFile(new URL("../src/agi_web/react_python_host_assets/agilab_react_python_host.js", import.meta.url), "utf8"),
+  ]);
+  const expectedVersion = JSON.parse(packageText).dependencies.dompurify;
+  const lockedVersion = JSON.parse(lockText).packages["node_modules/dompurify"]?.version;
+  assert.equal(lockedVersion, expectedVersion, "Regenerate package-lock.json after changing DOMPurify.");
+  const bundledVersions = Array.from(bundleText.matchAll(/@license DOMPurify (\S+)/g), match => match[1]);
+  assert.deepEqual(bundledVersions, [lockedVersion],
+    "Rebuild the shipped React assets with npm ci --ignore-scripts && npm run build.");
+});
 
 test("form drafts, tools and busy state preserve expensive sibling rendering while new Python data updates", async () => {
   let serializedCells = 0;

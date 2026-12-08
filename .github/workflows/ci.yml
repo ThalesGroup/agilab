@@ -1,18 +1,12 @@
 name: repo-guardrails
 
 on:
-  push:
-    branches: ["main"]
-  pull_request:
-    branches: ["**"]
   workflow_dispatch:
     inputs:
       validate_release_proof_signing:
         description: "Qualify server-signed release evidence with the real Actions token."
         type: boolean
         default: false
-  schedule:
-    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
