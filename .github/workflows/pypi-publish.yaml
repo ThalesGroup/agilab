@@ -15,6 +15,9 @@ on:
       roles:
         description: "Optional comma- or space-separated package roles to publish. Default: all."
         required: false
+      maintenance_base_tag:
+        description: "Published base tag for a release from maintenance/<version>-security. Requires an explicit package list."
+        required: false
       impact_base_ref:
         description: "Optional git ref used to publish only changed packages plus exact-pin dependents. Ignored when packages or roles are set."
         required: false
@@ -58,6 +61,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event.inputs.maintenance_base_tag != '' && '0' || '1' }}
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -72,12 +76,17 @@ jobs:
 
       - name: Run strict AGILAB audit review
         env:
+          GH_TOKEN: ${{ github.token }}
+          MAINTENANCE_BASE_TAG: ${{ github.event.inputs.maintenance_base_tag || '' }}
           RELEASE_PACKAGES: ${{ github.event.inputs.packages || '' }}
           FIRST_PUBLISH_PACKAGES: ${{ github.event.inputs.first_publish_packages || '' }}
           RELEASE_ROLES: ${{ github.event.inputs.roles || '' }}
         run: |
           set -euxo pipefail
           audit_args=(--strict)
+          if [ -n "${MAINTENANCE_BASE_TAG:-}" ]; then
+            audit_args+=(--maintenance-base-tag "$MAINTENANCE_BASE_TAG")
+          fi
           if [ -n "${RELEASE_PACKAGES:-}" ]; then
             audit_args+=(--pypi-package "$RELEASE_PACKAGES")
           fi

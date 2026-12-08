@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -13,8 +14,12 @@ from typing import Any, Sequence
 
 try:
     from pypi_project_preflight import build_report as pypi_preflight_report
+    from release.release_tag_guard import validate_release_tag
+    from release_plan import impacted_release_package_names
 except ModuleNotFoundError:  # pragma: no cover - used when imported as tools.*
     from tools.pypi_project_preflight import build_report as pypi_preflight_report
+    from tools.release.release_tag_guard import validate_release_tag
+    from tools.release_plan import impacted_release_package_names
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,7 +84,63 @@ def _worktrees() -> list[dict[str, str]]:
     return entries
 
 
-def _audit_worktree(path: Path, *, fetch: bool) -> dict[str, Any]:
+def _maintenance_release_ref(
+    path: Path, base_tag: str, head: str, package_names: Sequence[str]
+) -> str:
+    """Bind the publish checkout to a reviewed maintenance line."""
+    if not re.fullmatch(r"v[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(?:_[0-9]+)?(?:-[0-9]+)?", base_tag):
+        raise ValueError("Maintenance publication requires a published version tag as its base.")
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    release_tag = os.environ.get("GITHUB_REF_NAME", "")
+    if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or not re.fullmatch(
+        r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository
+    ):
+        raise ValueError("Maintenance publication requires the manual GitHub release workflow.")
+    validate_release_tag(path, release_tag, head)
+
+    branch = f"maintenance/{base_tag[1:]}-security"
+    ref = f"refs/heads/{branch}"
+    rc, remote_ref, _ = _git(["ls-remote", "--exit-code", "origin", ref], cwd=path)
+    if rc or remote_ref.split() != [head, ref]:
+        raise ValueError(f"Maintenance release tag must match the current origin/{branch} tip.")
+
+    rc, base, _ = _git(["rev-parse", "--verify", f"refs/tags/{base_tag}^{{commit}}"], cwd=path)
+    if rc or base == head or any(
+        _git(["merge-base", "--is-ancestor", base, target], cwd=path)[0]
+        for target in ("origin/main", head)
+    ):
+        raise ValueError("The published base tag must be an ancestor of main and the maintenance commit.")
+    rc, published, _ = _run(
+        ["gh", "api", f"repos/{repository}/releases/tags/{base_tag}",
+         "--jq", "select(.draft == false and .prerelease == false) | .tag_name"],
+        cwd=path,
+    )
+    if rc or published != base_tag:
+        raise ValueError("The maintenance base tag must have a published GitHub release.")
+    rc, verified, _ = _run(
+        ["gh", "api", f"repos/{repository}/commits/{head}",
+         "--jq", ".commit.verification.verified"],
+        cwd=path,
+    )
+    if rc or verified != "true":
+        raise ValueError("The maintenance release commit must have a GitHub-verified signature.")
+
+    expected = impacted_release_package_names(path, base)
+    if not expected or set(package_names) != set(expected):
+        raise ValueError(
+            "Maintenance publication requires the explicit impacted package set: "
+            + ", ".join(expected)
+        )
+    return f"origin/{branch}"
+
+
+def _audit_worktree(
+    path: Path,
+    *,
+    fetch: bool,
+    maintenance_base_tag: str = "",
+    package_names: Sequence[str] = (),
+) -> dict[str, Any]:
     if not path.exists():
         return {
             "path": str(path),
@@ -92,8 +153,7 @@ def _audit_worktree(path: Path, *, fetch: bool) -> dict[str, Any]:
             "ahead_behind_origin_main": None,
             "warnings": ["missing worktree path; run git worktree prune"],
         }
-    if fetch:
-        _git(["fetch", "--prune", "origin"], cwd=path)
+    fetch_failed = fetch and _git(["fetch", "--prune", "origin"], cwd=path)[0] != 0
     rc, status, err = _git(["status", "--short", "--branch", "--untracked-files=no"], cwd=path)
     branch_rc, branch, _branch_err = _git(["branch", "--show-current"], cwd=path)
     head_rc, head, _head_err = _git(["rev-parse", "--short", "HEAD"], cwd=path)
@@ -114,12 +174,26 @@ def _audit_worktree(path: Path, *, fetch: bool) -> dict[str, Any]:
         warnings.append("tracked changes present")
     if detached and not expected_detached:
         warnings.append("detached HEAD")
-    if main_rc == 0:
-        ahead, behind = (int(part) for part in main_counts.split())
+    comparison_ref = "origin/main"
+    comparison_rc, comparison_counts = main_rc, main_counts
+    if maintenance_base_tag:
+        try:
+            if not fetch or fetch_failed or rc or dirty_lines or not expected_detached:
+                raise ValueError("Maintenance publication requires a clean, fetched, exact Actions tag checkout.")
+            comparison_ref = _maintenance_release_ref(path, maintenance_base_tag, head_full, package_names)
+            comparison_rc, comparison_counts, _ = _git(
+                ["rev-list", "--left-right", "--count", f"HEAD...{comparison_ref}"], cwd=path
+            )
+            if comparison_rc:
+                raise ValueError(f"Could not compare the release checkout to {comparison_ref}.")
+        except ValueError as exc:
+            warnings.append(str(exc))
+    if comparison_rc == 0:
+        ahead, behind = (int(part) for part in comparison_counts.split())
         if behind:
-            warnings.append(f"behind origin/main by {behind}")
+            warnings.append(f"behind {comparison_ref} by {behind}")
         if ahead:
-            warnings.append(f"ahead of origin/main by {ahead}")
+            warnings.append(f"ahead of {comparison_ref} by {ahead}")
     return {
         "path": str(path),
         "status": status if rc == 0 else err,
@@ -129,6 +203,7 @@ def _audit_worktree(path: Path, *, fetch: bool) -> dict[str, Any]:
         "head": head if head_rc == 0 else None,
         "upstream": upstream if upstream_rc == 0 else None,
         "ahead_behind_origin_main": main_counts if main_rc == 0 else None,
+        "comparison_ref": comparison_ref,
         "warnings": warnings,
     }
 
@@ -169,11 +244,22 @@ def build_report(
     pypi_package_names: Sequence[str] | None = None,
     pypi_roles: Sequence[str] | None = None,
     allowed_missing_pypi_projects: Sequence[str] | None = None,
+    maintenance_base_tag: str = "",
 ) -> dict[str, Any]:
+    package_names = _split_values(pypi_package_names)
+    paths = [Path(entry["worktree"]) for entry in _worktrees() if "worktree" in entry]
+    if maintenance_base_tag and (
+        not fetch or not network or not package_names or pypi_roles or ROOT not in paths
+    ):
+        raise ValueError("Maintenance publication requires a fetched worktree and an explicit PyPI package list.")
     worktree_reports = [
-        _audit_worktree(Path(entry["worktree"]), fetch=fetch)
-        for entry in _worktrees()
-        if "worktree" in entry
+        _audit_worktree(
+            path,
+            fetch=fetch,
+            maintenance_base_tag=maintenance_base_tag if path == ROOT else "",
+            package_names=package_names,
+        )
+        for path in paths
     ]
     checks = [
         _command_check(
@@ -230,6 +316,8 @@ def render_text(report: dict[str, Any]) -> str:
     for worktree in report["worktrees"]:
         label = worktree["branch"] or "detached"
         lines.append(f"- {worktree['path']}: {label} {worktree['head']}")
+        if worktree.get("comparison_ref", "origin/main") != "origin/main":
+            lines.append(f"  info: maintenance source compared to {worktree['comparison_ref']}")
         if worktree.get("detached_expected"):
             lines.append("  info: expected GitHub Actions tag checkout")
         for warning in worktree["warnings"]:
@@ -270,6 +358,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "trusted publisher was registered. Matches package or PyPI project name."
         ),
     )
+    parser.add_argument(
+        "--maintenance-base-tag",
+        default="",
+        help="Published release tag that the audited maintenance line is based on.",
+    )
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--strict", action="store_true", help="Exit non-zero on warnings.")
     return parser.parse_args(argv)
@@ -277,13 +370,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    report = build_report(
-        fetch=not args.no_fetch,
-        network=not args.no_network,
-        pypi_package_names=args.pypi_packages,
-        pypi_roles=args.pypi_roles,
-        allowed_missing_pypi_projects=args.allowed_missing_pypi_projects,
-    )
+    try:
+        report = build_report(
+            fetch=not args.no_fetch,
+            network=not args.no_network,
+            pypi_package_names=args.pypi_packages,
+            pypi_roles=args.pypi_roles,
+            allowed_missing_pypi_projects=args.allowed_missing_pypi_projects,
+            maintenance_base_tag=args.maintenance_base_tag,
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
