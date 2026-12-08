@@ -286,7 +286,7 @@ def test_workflow_runs_all_six_cells_without_credentials_or_weak_dependency_reso
     workflow = yaml.safe_load(text)
     assert workflow["permissions"] == {"contents": "read"}
     triggers = workflow.get("on", workflow.get(True))
-    assert set(triggers) == {"pull_request", "push", "workflow_dispatch"}
+    assert set(triggers) == {"workflow_dispatch"}
     job = workflow["jobs"]["polars-2-runtime-qualification"]
     assert job["strategy"] == {
         "fail-fast": False,

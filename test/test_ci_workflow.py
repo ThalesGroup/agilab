@@ -253,12 +253,7 @@ def test_first_launch_flight_dataset_guard_rejects_unavailable_or_unreviewed_byt
 
 def test_ci_workflow_includes_minimal_first_proof_contract() -> None:
     text = WORKFLOW_PATH.read_text(encoding="utf-8")
-    push_block = text.split("pull_request:", 1)[0]
-
-    assert 'branches: ["main"]' in push_block
-    assert 'branches: ["**"]' not in push_block
-    assert 'cron: "17 5 * * 1"' in text
-    assert 'cron: "17 5 * * *"' not in text
+    assert set(yaml.load(text, Loader=yaml.BaseLoader)["on"]) == {"workflow_dispatch"}
     assert "Validate first-launch robot" in text
     assert (
         "uv --preview-features extra-build-dependencies run --extra ui python "
@@ -453,14 +448,13 @@ def test_release_proof_signing_validation_requires_explicit_manual_opt_in() -> N
     assert upload["with"]["if-no-files-found"] == "error"
 
 
-def test_root_test_suite_runs_canonical_isolated_plan_on_every_change() -> None:
+def test_root_test_suite_runs_canonical_isolated_plan_on_request() -> None:
     text = ROOT_TEST_SUITE_WORKFLOW_PATH.read_text(encoding="utf-8")
     checkout = text.split("- name: Checkout", 1)[1].split(
         "- name: Set up Python", 1
     )[0]
 
-    assert 'pull_request:\n    branches: ["**"]\n  push:' in text
-    assert 'push:\n    branches: ["main"]\n  workflow_dispatch:' in text
+    assert set(yaml.load(text, Loader=yaml.BaseLoader)["on"]) == {"workflow_dispatch"}
     assert "paths:" not in text
     assert "lfs: true" in checkout
     assert "--extra ui" in text
@@ -470,17 +464,17 @@ def test_root_test_suite_runs_canonical_isolated_plan_on_every_change() -> None:
     assert "--deselect" not in text
 
 
-def test_maintenance_workflows_do_not_run_twice_for_pr_branch_pushes() -> None:
-    assert 'branches: ["main"]' in WORKFLOW_PATH.read_text(encoding="utf-8")
-    assert 'branches: ["main"]' in ENSURE_ROADMAP_LABEL_WORKFLOW_PATH.read_text(encoding="utf-8")
+def test_maintenance_workflows_require_manual_dispatch() -> None:
+    for path in (WORKFLOW_PATH, ENSURE_ROADMAP_LABEL_WORKFLOW_PATH):
+        workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        assert set(workflow["on"]) == {"workflow_dispatch"}
 
 
 def test_windows_core_tests_workflow_matches_failure_tracker_command() -> None:
     text = WINDOWS_CORE_TESTS_WORKFLOW_PATH.read_text(encoding="utf-8")
     workflow = yaml.safe_load(text)
     triggers = workflow.get("on", workflow.get(True))
-    for event in ("push", "pull_request"):
-        assert "src/agilab/dag/dag_artifact_contracts.py" in triggers[event]["paths"]
+    assert set(triggers) == {"workflow_dispatch"}
     test_step = next(
         step
         for step in workflow["jobs"]["windows-core-tests"]["steps"]
@@ -494,9 +488,6 @@ def test_windows_core_tests_workflow_matches_failure_tracker_command() -> None:
     assert "name: windows-core-tests" in text
     assert "runs-on: windows-latest" in text
     assert "workflow_dispatch:" in text
-    assert "schedule:" in text
-    assert 'branches: ["main"]' in text
-    assert 'branches: ["**"]' in text
     assert "--import-mode=importlib" in text
     assert "--disable-warnings" not in text
     assert "Audit Windows warning output" in text
@@ -639,16 +630,11 @@ def test_docs_workflows_fetch_release_tags_for_exact_proof() -> None:
         assert "fetch-depth: 0" in checkout_block
 
 
-def test_ui_robot_matrix_workflow_is_opt_in_or_weekly_only() -> None:
+def test_ui_robot_matrix_workflow_is_manual_only() -> None:
     text = UI_ROBOT_MATRIX_WORKFLOW_PATH.read_text(encoding="utf-8")
 
     assert "name: ui-robot-matrix" in text
-    assert "workflow_dispatch:" in text
-    assert "schedule:" in text
-    assert 'cron: "43 2 * * 3"' in text
-    assert 'cron: "43 2 * * *"' not in text
-    assert "pull_request:" not in text
-    assert "\n  push:" not in text
+    assert set(yaml.load(text, Loader=yaml.BaseLoader)["on"]) == {"workflow_dispatch"}
     assert "ui-robot-matrix:" in text
     assert "plan_ui_robot_matrix:" in text
     assert "tools/testing/ui_robot_matrix_plan.py" in text
@@ -912,7 +898,8 @@ def test_all_ubuntu_dependency_steps_select_the_archive_first() -> None:
                 consumers.add(path)
     assert consumers == {WORKFLOW_PATH, DOCS_PUBLISH_WORKFLOW_PATH,
                          PYPI_PUBLISH_WORKFLOW_PATH, UI_ROBOT_MATRIX_WORKFLOW_PATH}
-    assert "'.github/actions/configure-ubuntu-apt/**'" in DOCS_PUBLISH_WORKFLOW_PATH.read_text(encoding='utf-8')
+    docs = yaml.load(DOCS_PUBLISH_WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert set(docs["on"]) == {"workflow_dispatch"}
 
 
 def test_pytest_requirements_retain_the_qualified_lazy_proxy_boundary() -> None:

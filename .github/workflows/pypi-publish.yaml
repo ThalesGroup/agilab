@@ -82,7 +82,7 @@ jobs:
           FIRST_PUBLISH_PACKAGES: ${{ github.event.inputs.first_publish_packages || '' }}
           RELEASE_ROLES: ${{ github.event.inputs.roles || '' }}
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           audit_args=(--strict)
           if [ -n "${MAINTENANCE_BASE_TAG:-}" ]; then
             audit_args+=(--maintenance-base-tag "$MAINTENANCE_BASE_TAG")

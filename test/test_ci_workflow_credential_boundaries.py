@@ -43,22 +43,6 @@ CREDENTIAL_HARDENED_WORKFLOWS = (
     "test-pypi-publish.yaml",
 )
 
-LOCK_INTEGRITY_TRIGGER_PATHS = {
-    ".github/workflows/pypi-pending-trusted-publisher.yaml",
-    ".github/workflows/pypi-publish.yaml",
-    ".github/workflows/pypi-release-retention.yaml",
-    ".github/workflows/test-pypi-publish.yaml",
-    "dev",
-    "tools/agilab_dev.py",
-    "tools/ci_tool_lock_integrity.py",
-    "tools/hf_space_release_sync.py",
-    "tools/package_split_contract.py",
-    "tools/pypi_*.py",
-    "tools/release_*.py",
-    "tools/sync_docs_source.py",
-    "tools/testing/pypi_metadata_smoke.py",
-}
-
 EXPECTED_DIRECT_PINS = {
     "ci-free-threaded-coverage.in": ["coverage==7.16.1"],
     "ci-hf-release.in": [
@@ -399,7 +383,7 @@ def test_locked_python_tools_action_uses_pinned_uv_and_hashed_installs() -> None
     assert "AGILAB_DEV_UV_PROJECT_ENVIRONMENT=%s" in install_step["run"]
 
 
-def test_ci_tool_locks_have_a_path_scoped_unprivileged_install_smoke() -> None:
+def test_ci_tool_locks_have_a_manual_unprivileged_install_smoke() -> None:
     workflow = _load_yaml(LOCK_INTEGRITY_WORKFLOW)
     trigger = workflow.get("on") or workflow.get(True)
     serialized = json.dumps(workflow)
@@ -407,12 +391,7 @@ def test_ci_tool_locks_have_a_path_scoped_unprivileged_install_smoke() -> None:
     assert workflow["permissions"] == {"contents": "read"}
     assert "secrets." not in serialized
     assert "id-token" not in serialized
-    assert "workflow_dispatch" in trigger
-    for event_name in ("pull_request", "push"):
-        paths = set(trigger[event_name]["paths"])
-        assert ".github/actions/setup-locked-python-tools/**" in paths
-        assert ".github/requirements/ci-*" in paths
-        assert LOCK_INTEGRITY_TRIGGER_PATHS <= paths
+    assert set(trigger) == {"workflow_dispatch"}
 
     job = workflow["jobs"]["verify-locks"]
     assert job["permissions"] == {"contents": "read"}
