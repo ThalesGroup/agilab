@@ -9,7 +9,7 @@ WORKFLOW_ROOT = Path(".github/workflows")
 LOCKED_TOOLS_INSTALLER = Path("tools/setup_locked_python_tools.py")
 LOCK_INTEGRITY_WORKFLOW = WORKFLOW_ROOT / "ci-tool-lock-integrity.yml"
 REQUIREMENTS_ROOT = Path(".github/requirements")
-SETUP_UV_SHA = "1db35dd8eee11c5894872e0b383ae6c406cf738d"
+SETUP_UV_SHA = "36300bab3f61b84e19f32b6bd26b7897f3c7e951"
 
 LOCKED_TOOL_JOBS = {
     ("pypi-publish.yaml", "release-plan"): ".github/requirements/ci-publish.txt",
