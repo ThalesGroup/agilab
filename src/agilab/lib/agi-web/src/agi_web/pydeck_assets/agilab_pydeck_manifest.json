@@ -1,8 +1,8 @@
 {
   "schema": "agilab.pydeck_assets.v1",
   "inputs": {
-    "package.json": "a08936d2f7441905c87134b6faaa24ba13447e187f304bf0f58bfe7af746d7ff",
-    "package-lock.json": "faeb16492168b9d5f8e238a286b7ed0f5ad4c82e1071f1680921b2145a240c8c",
+    "package.json": "e208f526059a708dd23e540ce302b703a86fad2ce71b672fc5ebce8d625cfb92",
+    "package-lock.json": "046c4c5a746e26936152830956d0c093b6478a1866941b43fc111728dcf0d296",
     "build_agilab_react_analysis.mjs": "c0e614cdb92e2413a5d3409d1248dfedc02d4efff49b126e2bf2142c12f95970",
     "agilab_pydeck_build.mjs": "d39adf0ceb8bc015f828696d4e352253232d65849dee570cbe881165bb38fec2",
     "agilab_pydeck_maplibre.js": "8f79dcd270f36f2fbc8e3431bd03597daf632759c1d89c4702f049e17d848e1f",
