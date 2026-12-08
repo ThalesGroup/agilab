@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import subprocess
 import sys
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -191,3 +194,94 @@ def test_release_audit_fails_explicit_invalid_canonical_configuration(
     assert check["status"] == "fail"
     assert check["returncode"] == 2
     assert "definitely/missing" in check["summary"]
+
+
+@pytest.fixture
+def maintenance_checkout(tmp_path, monkeypatch):
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Release Audit Fixture")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "release-audit@example.invalid")
+
+    repository = tmp_path / "source"
+    origin = tmp_path / "origin"
+    repository.mkdir()
+    origin.mkdir()
+
+    def git(*args, cwd=repository):
+        return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+    git("init", "--quiet", "--bare", cwd=origin)
+    git("init", "--quiet", "--initial-branch=main")
+    git("-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Published source")
+    git("tag", "--no-sign", "v2026.11.02")
+    git("branch", "maintenance/2026.11.02-security")
+    git("-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Unreleased main change")
+    git("switch", "maintenance/2026.11.02-security")
+    git("-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Security backport")
+    git("tag", "--no-sign", "v2026.12.08-2")
+    head = git("rev-parse", "HEAD")
+    git("remote", "add", "origin", str(origin))
+    git("push", "origin", "main", "maintenance/2026.11.02-security", "--tags")
+    git("switch", "--detach", "v2026.12.08-2")
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_REF_TYPE", "tag")
+    monkeypatch.setenv("GITHUB_REF_NAME", "v2026.12.08-2")
+    monkeypatch.setenv("GITHUB_SHA", head)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "ThalesGroup/agilab")
+    monkeypatch.setattr(
+        agilab_audit, "impacted_release_package_names", lambda path, base: ["agi-web", "agilab"]
+    )
+    return repository, git
+
+
+@pytest.mark.parametrize(
+    ("case", "error"),
+    [
+        ("valid", None),
+        ("wrong-packages", "explicit impacted package set"),
+        ("unsigned-commit", "GitHub-verified signature"),
+        ("unpublished-base", "published GitHub release"),
+        ("moved-branch", "current origin/maintenance/2026.11.02-security tip"),
+        ("wrong-tag", "expected"),
+        ("automatic-event", "manual GitHub release workflow"),
+    ],
+)
+def test_strict_audit_uses_only_an_authenticated_maintenance_release(
+    monkeypatch, maintenance_checkout, case, error
+):
+    repository, git = maintenance_checkout
+    normal_run = agilab_audit._run
+
+    def run(command, **kwargs):
+        if command[:2] == ["gh", "api"]:
+            if "/releases/tags/" in command[2]:
+                return (0, "" if case == "unpublished-base" else "v2026.11.02", "")
+            return (0, "false" if case == "unsigned-commit" else "true", "")
+        return normal_run(command, **kwargs)
+
+    monkeypatch.setattr(agilab_audit, "_run", run)
+    if case == "moved-branch":
+        git("push", "origin", "+main:refs/heads/maintenance/2026.11.02-security")
+    if case == "wrong-tag":
+        monkeypatch.setenv("GITHUB_REF_NAME", "v2026.11.02")
+    if case == "automatic-event":
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+
+    standard = agilab_audit._audit_worktree(repository, fetch=True)
+    assert standard["comparison_ref"] == "origin/main"
+    assert "behind origin/main by 1" in standard["warnings"]
+    report = agilab_audit._audit_worktree(
+        repository,
+        fetch=True,
+        maintenance_base_tag="v2026.11.02",
+        package_names=["agi-web"] if case == "wrong-packages" else ["agi-web", "agilab"],
+    )
+    if error is None:
+        assert report["warnings"] == []
+        assert report["ahead_behind_origin_main"].split() == ["1", "1"]
+        assert report["comparison_ref"] == "origin/maintenance/2026.11.02-security"
+    else:
+        assert any(error in warning for warning in report["warnings"])
+        assert report["comparison_ref"] == "origin/main"
