@@ -77,7 +77,7 @@ def test_scanner_covers_every_root_optional_extra() -> None:
         root["project"]["optional-dependencies"]
     )
     for profile in ("ui", "proof"):
-        assert "cryptography>=50.0.0,<51" in root["project"]["optional-dependencies"][profile]
+        assert "cryptography>=50.0.0,<52" in root["project"]["optional-dependencies"][profile]
     assert "mlflow-skinny>=3.14,<4" in root["project"]["optional-dependencies"]["mlflow"]
     assert "override-dependencies" not in root["tool"]["uv"]
 
