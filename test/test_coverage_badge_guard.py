@@ -435,16 +435,8 @@ def test_badge_guard_is_wired_before_ci_dependencies_and_after_coverage_completi
     index = next(i for i, step in enumerate(steps)
                  if step.get("run") == "python tools/coverage_badge_guard.py --readme-only")
     assert index < next(i for i, step in enumerate(steps) if "Playwright" in step.get("name", ""))
-    postflight = yaml.load((root / ".github/workflows/coverage-badge-public-status.yml").read_text(),
-                          Loader=yaml.BaseLoader)
-    assert postflight["on"]["workflow_run"] == {
-        "workflows": ["coverage"], "types": ["completed"], "branches": ["main"]}
-    assert postflight["permissions"] == {"contents": "read", "actions": "read"}
-    job = postflight["jobs"]["verify-public-badge"]
-    assert "head_repository.full_name == github.repository" in job["if"]
-    assert ".event == 'push'" in job["if"]
-    assert job["steps"][0]["with"] == {"ref": "main", "persist-credentials": "false"}
-    assert "--workflow-run-id" in job["steps"][-1]["run"]
+    assert not (root / ".github/workflows/coverage-badge-public-status.yml").exists()
+    assert "--check-public-workflow" in (root / "tools/coverage_badge_guard.py").read_text()
 
 
 @pytest.mark.parametrize("document", ["<broken", "<html><title>coverage - passing</title></html>"])
