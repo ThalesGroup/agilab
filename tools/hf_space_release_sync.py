@@ -506,6 +506,7 @@ def write_profile_assets(stage_dir: Path, profile: str, apps: Sequence[str], pag
 def write_profile_pyproject(stage_dir: Path, apps: Sequence[str], pages: Sequence[str]) -> None:
     """Keep runtime requirements while removing checkout-only UI test inputs."""
     import tomlkit
+    from packaging.requirements import Requirement
 
     root_manifest = stage_dir / "pyproject.toml"
     support_path = stage_dir / "src/agilab/lib/app_project_build_support.py"
@@ -519,6 +520,14 @@ def write_profile_pyproject(stage_dir: Path, apps: Sequence[str], pages: Sequenc
     for path in [root_manifest, *sorted((stage_dir / "src").rglob("pyproject.toml"))]:
         original = path.read_text(encoding="utf-8")
         manifest = tomlkit.parse(original)
+        if path == stage_dir / "src/agilab/lib/agi-apps/pyproject.toml":
+            project = manifest["project"]
+            project["dependencies"] = [
+                requirement
+                for requirement in project["dependencies"]
+                if Requirement(requirement).name not in app_projects
+                or app_projects[Requirement(requirement).name] in apps
+            ]
         if path == root_manifest:
             # uv resolves every group, including this source-only UI suite.
             manifest.get("dependency-groups", {}).pop("test-ui", None)

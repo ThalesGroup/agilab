@@ -600,6 +600,38 @@ def test_staged_profile_resolves_pruned_payloads_from_wheelhouse_without_source_
     assert page_manifest.read_bytes() == original_page
 
 
+def test_staged_app_bundle_requires_only_selected_profile_apps(tmp_path: Path) -> None:
+    module = _load_module()
+    (tmp_path / "pyproject.toml").write_text(
+        "[project]\nname='agilab'\nversion='1.0.0'\n", encoding="utf-8"
+    )
+    library = tmp_path / "src/agilab/lib"
+    bundle = library / "agi-apps"
+    bundle.mkdir(parents=True)
+    (library / "app_project_build_support.py").write_text(
+        "APP_PROJECT_SPECS = ("
+        "{'distribution': 'agi-app-flight-telemetry', 'project': 'flight_telemetry_project'},"
+        "{'distribution': 'agi-app-learning-assessment', 'project': 'learning_assessment_project'},"
+        ")\n",
+        encoding="utf-8",
+    )
+    manifest = bundle / "pyproject.toml"
+    manifest.write_text(
+        "[project]\nname='agi-apps'\nversion='1.0.0'\n"
+        "dependencies=[\"agi-core==1.0.0\", \"agi-app-flight-telemetry==1.0.0\", "
+        "\"agi-app-learning-assessment==1.0.0; python_version >= '3.13'\"]\n",
+        encoding="utf-8",
+    )
+
+    module.write_profile_pyproject(tmp_path, ("flight_telemetry_project",), ())
+
+    staged = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    assert staged["project"]["dependencies"] == [
+        "agi-core==1.0.0",
+        "agi-app-flight-telemetry==1.0.0",
+    ]
+
+
 def test_stage_space_tree_prunes_private_app_entries_before_validation(tmp_path: Path) -> None:
     module = _load_module()
     repo = _write_stage_repo(tmp_path)

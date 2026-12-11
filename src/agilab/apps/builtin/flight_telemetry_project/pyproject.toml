@@ -22,6 +22,7 @@ Changelog = "https://github.com/ThalesGroup/agilab/releases"
 runtime_target = "flight_telemetry"
 
 [tool.uv.sources]
+agi-core = { path = "../../../core/agi-core", editable = true }
 agi-env = { path = "../../../core/agi-env", editable = true }
 agi-node = { path = "../../../core/agi-node", editable = true }
 

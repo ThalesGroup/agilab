@@ -19,6 +19,7 @@ Discussions = "https://github.com/ThalesGroup/agilab/discussions"
 Changelog = "https://github.com/ThalesGroup/agilab/releases"
 
 [tool.uv.sources]
+agi-core = { path = "../../../core/agi-core", editable = true }
 agi-env = { path = "../../../core/agi-env", editable = true }
 agi-node = { path = "../../../core/agi-node", editable = true }
 agi-gui = { path = "../../../lib/agi-gui", editable = true }
