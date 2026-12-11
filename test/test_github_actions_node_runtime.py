@@ -7,7 +7,7 @@ import yaml
 
 AUTOMATION_GLOBS = ("*.yml", "*.yaml")
 AUTOMATION_DIRS = (Path(".github/workflows"), Path(".github/actions"))
-SETUP_UV_SHA = "1db35dd8eee11c5894872e0b383ae6c406cf738d"
+SETUP_UV_SHA = "36300bab3f61b84e19f32b6bd26b7897f3c7e951"
 
 NODE24_COMPATIBLE_ACTIONS = {
     "actions/cache/restore": {"v5"},

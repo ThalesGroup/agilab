@@ -169,7 +169,7 @@ def test_ci_enforces_native_react_interaction_regressions_with_a_locked_compatib
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     steps = workflow["jobs"]["local-only-policy"]["steps"]
     setup = next(step for step in steps if str(step.get("uses", "")).startswith("actions/setup-node@"))
-    assert setup["uses"] == "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1"
+    assert setup["uses"] == "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
     assert setup["with"] == {"node-version": "24", "check-latest": True}
     regressions = next(step for step in steps if "npm run test:controls" in step.get("run", ""))
     assert regressions["working-directory"] == "src/agilab/lib/agi-web/frontend"
@@ -522,7 +522,7 @@ def test_windows_core_tests_workflow_matches_failure_tracker_command() -> None:
     )
     assert "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7" in text
     assert (
-        "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0"
+        "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2"
         in text
     )
     assert "prune-cache: true" in text
