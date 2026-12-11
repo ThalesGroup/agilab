@@ -1586,13 +1586,20 @@ def test_format_elapsed_uses_precisedelta_callback():
     assert text == "12.5s"
 
 
-@pytest.mark.parametrize("existing_model", [False, True], ids=["missing", "unloadable"])
-def test_bootstrap_capacity_predictor_recovers_trained_model(tmp_path, existing_model):
+@pytest.mark.parametrize(
+    "load_error",
+    [
+        pytest.param(None, id="missing"),
+        pytest.param(ModuleNotFoundError, id="missing-module"),
+        pytest.param(TypeError, id="incompatible-constructor"),
+    ],
+)
+def test_bootstrap_capacity_predictor_recovers_trained_model(tmp_path, load_error):
     env = SimpleNamespace(resources_path=tmp_path / "resources")
     env.resources_path.mkdir()
     state = SimpleNamespace(_capacity_predictor=None)
     model = env.resources_path / "balancer_model.pkl"
-    if existing_model:
+    if load_error is not None:
         model.write_bytes(pickle.dumps("legacy"))
         runtime_misc_support.write_capacity_model_manifest(model)
     trained = {"trained": True}
@@ -1602,7 +1609,7 @@ def test_bootstrap_capacity_predictor_recovers_trained_model(tmp_path, existing_
         calls["loads"] += 1
         value = pickle.load(stream)
         if value == "legacy":
-            raise ModuleNotFoundError("legacy model module")
+            raise load_error("legacy model is incompatible")
         return value
 
     def retrain():
@@ -1617,7 +1624,7 @@ def test_bootstrap_capacity_predictor_recovers_trained_model(tmp_path, existing_
 
     assert result == trained
     assert state._capacity_predictor == trained
-    assert calls == {"retrain": 1, "loads": 2 if existing_model else 1}
+    assert calls == {"retrain": 1, "loads": 2 if load_error is not None else 1}
 
 
 @pytest.mark.parametrize(

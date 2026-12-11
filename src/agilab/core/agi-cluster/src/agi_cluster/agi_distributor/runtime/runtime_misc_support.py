@@ -64,6 +64,7 @@ _CAPACITY_LOAD_EXCEPTIONS = (
     EOFError,
     ImportError,
     OSError,
+    TypeError,
     pickle.PickleError,
 )
 _SUPPORTED_INSTALL_WORKERS = {
