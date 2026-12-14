@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shlex
 import sys
 import textwrap
@@ -1823,6 +1824,25 @@ def _verification_check(checks: list[dict[str, Any]], check_id: str, ok: bool, s
     return ok
 
 
+def _view_sync_snapshot_matches(notebook: Mapping[str, Any], manifest: Mapping[str, Any]) -> bool:
+    """Check the sidecar against the notebook before following any source paths."""
+    snapshot = manifest.get("view_sync", {})
+    embedded = _notebook_agilab_metadata(notebook).get("view_sync", {})
+    if not isinstance(snapshot, Mapping) or snapshot != embedded:
+        return False
+    if not snapshot:  # Older exports without linked views.
+        return True
+    sources = snapshot.get("sources")
+    return isinstance(sources, list) and all(
+        isinstance(source, Mapping)
+        and isinstance(source.get("path"), str)
+        and bool(source["path"].strip())
+        and isinstance(source.get("sha256"), str)
+        and re.fullmatch(r"[a-f0-9]{64}", source["sha256"]) is not None
+        for source in sources
+    )
+
+
 def _view_sync_source_drift(manifest: Mapping[str, Any]) -> tuple[int, list[dict[str, Any]], list[dict[str, Any]], int]:
     view_sync = manifest.get("view_sync", {})
     if not isinstance(view_sync, Mapping):
@@ -1973,7 +1993,15 @@ def verify_notebook_export_manifest(
             actual_sha256=actual_source_hash,
         )
 
-    checked_sources, changed_sources, unavailable_sources, total_sources = _view_sync_source_drift(manifest)
+    snapshot_ok = _verification_check(
+        checks,
+        "view_sync_snapshot",
+        _view_sync_snapshot_matches(notebook, manifest),
+        "The manifest lists the same complete linked source records as the notebook.",
+    )
+    checked_sources, changed_sources, unavailable_sources, total_sources = _view_sync_source_drift(
+        manifest if snapshot_ok else {}
+    )
     if total_sources:
         _verification_check(
             checks,
@@ -2025,6 +2053,9 @@ def notebook_view_sync_status(
     if manifest_problem:
         state = "unverified"
         summary = "Notebook sync could not be verified because the export notebook or manifest is missing or unsupported."
+    elif "view_sync_snapshot" in failed_ids and not notebook_changed:
+        state = "unverified"
+        summary = "Linked source records are incomplete or differ from the notebook. Re-export to verify them."
     elif source_changed and notebook_changed:
         state = "both_changed"
         summary = "Both the notebook and linked AGILAB view/app sources changed since export."

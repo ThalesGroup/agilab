@@ -20,7 +20,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from agilab.environment.log_storage import append_log_text, open_log
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import pandas as pd
 import re
@@ -1362,6 +1362,78 @@ def _optional_mlflow_tracking_uri(env: AgiEnv) -> str:
         raise
 
 
+def _legacy_sdk_calls(
+    scope: ast.AST, sdk: str, inherited: dict[str, str]
+) -> Iterable[tuple[ast.Call, ast.Name | ast.Attribute]]:
+    """Resolve unambiguous SDK calls without leaking imports across Python scopes."""
+    nested: list[ast.AST] = []
+    calls: list[ast.Call] = []
+    imports: dict[str, str] = {}
+    shadowed: set[str] = set()
+    body: Sequence[ast.AST]
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+    if isinstance(scope, functions):
+        body = [scope.body] if isinstance(scope, ast.Lambda) else scope.body
+        shadowed.update(arg.arg for arg in ast.iter_child_nodes(scope.args) if isinstance(arg, ast.arg))
+    elif isinstance(scope, (ast.ClassDef, ast.Module)):
+        body = scope.body
+    else:
+        body = list(ast.iter_child_nodes(scope))
+    pending: list[ast.AST] = list(body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            shadowed.add(node.name)
+            pending.extend(node.decorator_list)
+        if isinstance(node, functions):
+            # Defaults are evaluated in the enclosing scope before local imports.
+            pending.extend(node.args.defaults)
+            pending.extend(value for value in node.args.kw_defaults if value is not None)
+            nested.append(node)
+            continue
+        if isinstance(node, (ast.ClassDef, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            nested.append(node)
+            continue
+        if isinstance(node, ast.Call):
+            calls.append(node)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            shadowed.add(node.id)
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            shadowed.add(node.name)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            shadowed.update(node.names)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for item in node.names:
+                name = item.asname or item.name.split(".")[0]
+                if name in imports or node not in body:
+                    shadowed.add(name)
+                elif isinstance(node, ast.Import) and item.name == sdk and item.asname:
+                    imports[name] = "module"
+                elif (
+                    isinstance(node, ast.ImportFrom) and not node.level
+                    and node.module == sdk and item.name == "RunRequest"
+                ):
+                    imports[name] = "constructor"
+                else:
+                    shadowed.add(name)
+        pending.extend(ast.iter_child_nodes(node))
+
+    bindings = {k: v for k, v in (inherited | imports).items() if k not in shadowed}
+    for call in calls:
+        target = call.func
+        if isinstance(target, ast.Name) and bindings.get(target.id) == "constructor":
+            yield call, target
+        elif (
+            isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+            and bindings.get(target.value.id) == "module"
+            and target.attr in {"RunRequest", "StepRequest"}
+        ):
+            yield call, target
+    for child in nested:
+        # Methods resolve free names in the enclosing function or module, not the class.
+        yield from _legacy_sdk_calls(child, sdk, inherited if isinstance(scope, ast.ClassDef) else bindings)
+
+
 def _normalize_legacy_agi_run_request_code(code: str) -> tuple[str, bool]:
     """Migrate SDK imports and constructor keywords without rewriting user data."""
     if "StepRequest" not in code and not ("RunRequest" in code and "steps" in code):
@@ -1375,57 +1447,20 @@ def _normalize_legacy_agi_run_request_code(code: str) -> tuple[str, bool]:
     # string literals, variable names and formatting survive unchanged.
     lines = code.encode("utf-8").split(b"\n")
     edits: list[tuple[int, int, bytes, bytes]] = []
-    constructors: set[str] = set()
-    modules: set[str] = set()
     sdk = "agi_cluster.agi_distributor"
-    for statement in tree.body:
-        if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module == sdk:
+    for statement in ast.walk(tree):
+        if isinstance(statement, ast.ImportFrom) and not statement.level and statement.module == sdk:
             for item in statement.names:
                 if item.name == "StepRequest":
                     # Preserve the local binding, even when passed as a callback.
                     replacement = b"StageRequest" if item.asname else b"StageRequest as StepRequest"
                     edits.append((item.lineno - 1, item.col_offset, b"StepRequest", replacement))
-                elif item.name == "RunRequest":
-                    constructors.add(item.asname or item.name)
-        elif isinstance(statement, ast.Import):
-            modules.update(item.asname for item in statement.names if item.name == sdk and item.asname)
 
-    # A reassigned or shadowed SDK name cannot be resolved safely here.
-    shadowed = {
-        node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-    }
-    shadowed.update(node.arg for node in ast.walk(tree) if isinstance(node, ast.arg))
-    shadowed.update(
-        node.name for node in ast.walk(tree)
-        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-    )
-    for statement in ast.walk(tree):
-        if isinstance(statement, (ast.Import, ast.ImportFrom)):
-            for item in statement.names:
-                local_name = item.asname or item.name.split(".")[0]
-                if isinstance(statement, ast.ImportFrom) and statement.module == sdk and not statement.level:
-                    if item.name == "RunRequest":
-                        continue
-                if isinstance(statement, ast.Import) and item.name == sdk:
-                    continue
-                shadowed.add(local_name)
-    constructors -= shadowed
-    modules -= shadowed
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        target = node.func
-        is_request = isinstance(target, ast.Name) and target.id in constructors
-        if (
-            isinstance(target, ast.Attribute)
-            and isinstance(target.value, ast.Name)
-            and target.value.id in modules
-        ):
-            if target.attr == "StepRequest" and target.end_lineno and target.end_col_offset:
+    for node, target in _legacy_sdk_calls(tree, sdk, {}):
+        if isinstance(target, ast.Attribute) and target.attr == "StepRequest":
+            if target.end_lineno and target.end_col_offset:
                 start = target.end_col_offset - len("StepRequest")
                 edits.append((target.end_lineno - 1, start, b"StepRequest", b"StageRequest"))
-            is_request = target.attr == "RunRequest"
-        if not is_request:
             continue
         for keyword in node.keywords:
             if keyword.arg == "steps":
