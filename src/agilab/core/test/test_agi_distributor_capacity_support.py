@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -22,6 +23,9 @@ def _minimal_app_env(*, verbose: int = 0) -> AgiEnv:
 def _reset_agi_capacity_state():
     fields = [
         "_best_mode",
+        "_jobs",
+        "_phase_timings",
+        "_startup_in_progress",
         "_mode_auto",
         "_dask_client",
         "_dask_workers",
@@ -207,7 +211,6 @@ async def test_benchmark_records_runs_and_writes_output(monkeypatch, tmp_path):
             "seconds": 4.0,
         }
 
-    monkeypatch.setattr(BaseWorker, "_is_cython_installed", staticmethod(lambda _env: True))
     monkeypatch.setattr(AGI, "run", staticmethod(_fake_run))
     monkeypatch.setattr(AGI, "_benchmark_dask_modes", staticmethod(_fake_bench_dask))
 
@@ -231,26 +234,77 @@ async def test_benchmark_records_runs_and_writes_output(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_benchmark_calls_install_when_cython_missing(monkeypatch, tmp_path):
+@pytest.mark.parametrize("mode", [0, 2])
+async def test_benchmark_never_installs_workers(monkeypatch, tmp_path, mode):
     env = _minimal_app_env()
     env.benchmark = tmp_path / "benchmark.json"
-    called = {"install": 0}
 
-    async def _fake_install(*_args, **_kwargs):
-        called["install"] += 1
-        return None
-
-    async def _fake_run(_env, request):
-        return f"mode{request.mode} 1.0"
+    async def run(_env, request):
+        assert request.mode == mode
+        return f"mode{mode} 1.0"
 
     monkeypatch.setattr(BaseWorker, "_is_cython_installed", staticmethod(lambda _env: False))
-    monkeypatch.setattr(AGI, "install", staticmethod(_fake_install))
-    monkeypatch.setattr(AGI, "run", staticmethod(_fake_run))
-    monkeypatch.setattr(AGI, "_benchmark_dask_modes", staticmethod(lambda *_a, **_k: None))
+    monkeypatch.setattr(AGI, "install", staticmethod(lambda *a, **kw: pytest.fail("unexpected deployment")))
+    monkeypatch.setattr(AGI, "run", staticmethod(run))
+    payload = await capacity_support.benchmark(AGI, env, request=RunRequest(mode=[mode]))
+    assert list(json.loads(payload)) == [str(mode)]
 
-    payload = await capacity_support.benchmark(AGI, env, request=RunRequest(mode=[0]))
-    assert json.loads(payload)["0"]["mode"].startswith("mode")
-    assert called["install"] == 1
+
+@pytest.mark.asyncio
+async def test_benchmark_rejects_deployment_before_running_any_mode(monkeypatch):
+    monkeypatch.setattr(AGI, "run", staticmethod(lambda *a, **kw: pytest.fail("unexpected dispatch")))
+    with pytest.raises(ValueError, match="execution modes"):
+        await capacity_support.benchmark(AGI, _minimal_app_env(), RunRequest(mode=[0, AGI._INSTALL_MODE]))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["refused", "raised", "cancelled", "cleanup"])
+async def test_dask_benchmark_stops_after_partial_start(monkeypatch, failure):
+    env = _minimal_app_env()
+    calls = []
+    runs = {}
+
+    async def start(_scheduler):
+        assert AGI._startup_in_progress
+        calls.append("start")
+        if failure == "raised":
+            raise RuntimeError("partial start")
+        if failure == "cancelled":
+            raise asyncio.CancelledError
+        return False
+
+    async def stop():
+        assert AGI._startup_in_progress and not AGI._mode_auto
+        calls.append("stop")
+        if failure == "cleanup":
+            raise RuntimeError("cleanup failed")
+
+    AGI._mode_auto = True
+    monkeypatch.setattr(AGI, "_start", staticmethod(start))
+    monkeypatch.setattr(AGI, "_stop", staticmethod(stop))
+    monkeypatch.setattr(AGI, "_distribute", staticmethod(lambda: pytest.fail("unexpected distribution")))
+    expected = asyncio.CancelledError if failure == "cancelled" else RuntimeError
+    with pytest.raises(expected):
+        await capacity_support.benchmark_dask_modes(
+            AGI, env, RunRequest(workers={"127.0.0.1": 1}), [4], AGI._RAPIDS_RESET, runs
+        )
+    assert calls == ["start", "stop"]
+    assert not AGI._startup_in_progress and not AGI._mode_auto
+    assert not runs
+
+
+@pytest.mark.asyncio
+async def test_benchmark_preserves_worker_failure(monkeypatch, tmp_path):
+    env = _minimal_app_env()
+    env.benchmark = tmp_path / "benchmark.json"
+
+    async def run(*args, **kwargs):
+        return {"status": "error", "message": "Cython worker unavailable"}
+
+    monkeypatch.setattr(AGI, "run", staticmethod(run))
+    with pytest.raises(RuntimeError, match="Cython worker unavailable"):
+        await capacity_support.benchmark(AGI, env, RunRequest(mode=[2]))
+    assert not env.benchmark.exists()
 
 
 @pytest.mark.asyncio
@@ -261,7 +315,6 @@ async def test_benchmark_raises_on_invalid_run_format(monkeypatch, tmp_path):
     async def _bad_run(*_args, **_kwargs):
         return "invalid-format"
 
-    monkeypatch.setattr(BaseWorker, "_is_cython_installed", staticmethod(lambda _env: True))
     monkeypatch.setattr(AGI, "run", staticmethod(_bad_run))
     monkeypatch.setattr(AGI, "_benchmark_dask_modes", staticmethod(lambda *_a, **_k: None))
 
@@ -277,7 +330,6 @@ async def test_benchmark_raises_when_no_runs(monkeypatch, tmp_path):
     async def _non_str_run(*_args, **_kwargs):
         return {"status": "not-a-string"}
 
-    monkeypatch.setattr(BaseWorker, "_is_cython_installed", staticmethod(lambda _env: True))
     monkeypatch.setattr(AGI, "run", staticmethod(_non_str_run))
     monkeypatch.setattr(AGI, "_benchmark_dask_modes", staticmethod(lambda *_a, **_k: None))
 
@@ -1144,7 +1196,6 @@ async def test_benchmark_resets_mode_auto_when_a_run_fails(monkeypatch, tmp_path
     async def _bad_run(*_args, **_kwargs):
         return "invalid-format"
 
-    monkeypatch.setattr(BaseWorker, "_is_cython_installed", staticmethod(lambda _env: True))
     monkeypatch.setattr(AGI, "run", staticmethod(_bad_run))
     monkeypatch.setattr(AGI, "_benchmark_dask_modes", staticmethod(lambda *_a, **_k: None))
 

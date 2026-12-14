@@ -377,7 +377,16 @@ async def test_agi_async_wrapper_surface_delegates(monkeypatch, tmp_path):
     env = SimpleNamespace()
     request = RunRequest(scheduler="127.0.0.1", workers={"127.0.0.1": 1}, mode=[1, 2])
     await AGI._benchmark(env, request=request)
-    await AGI._benchmark_dask_modes(env, request, [1, 2], AGI.RAPIDS_MODE, {})
+    prepared = []
+    monkeypatch.setattr(
+        agi_distributor_module.entrypoint_support, "_prepare_run_execution",
+        lambda cls, app, mode: prepared.append((cls, app, mode)),
+    )
+    monkeypatch.setattr(AGI, "_jobs", None, raising=False)
+    monkeypatch.setattr(AGI, "_phase_timings", ["old"], raising=False)
+    await AGI._benchmark_dask_modes(env, request, [4, 5], AGI._RAPIDS_RESET, {})
+    assert prepared == [(AGI, env, 4)]
+    assert AGI._jobs is not None and AGI._phase_timings == []
     await AGI.send_file(env, "127.0.0.1", Path("a"), Path("b"))
     await AGI.send_files(env, "127.0.0.1", [Path("a")], Path("remote"))
     await AGI._kill("127.0.0.1")
