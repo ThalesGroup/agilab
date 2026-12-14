@@ -824,6 +824,51 @@ def test_release_proof_requires_exact_version_unless_source_ahead_is_explicit() 
     assert not ahead_same_passed
 
 
+def test_maintenance_publication_keeps_full_proof_separate(monkeypatch):
+    module = _load_module()
+    manifest = module.load_manifest(Path("docs/source/data/release_proof.toml"))
+    publication = {
+        "package_version": "2099.01.01",
+        "github_release_tag": "v2099.01.01-2",
+        "github_release_url": "https://github.com/ThalesGroup/agilab/releases/tag/v2099.01.01-2",
+        "github_release_commit": "a" * 40,
+        "run_id": "123", "attempt": "3", "packages": ["agilab", "agi-web"],
+        "space_result": "failure", "proof_result": "skipped",
+    }
+    manifest["maintenance_publication"] = publication
+    raw = _publication_run_fixture()
+    raw["conclusion"] = "failure"
+    raw["jobs"][-2]["conclusion"] = "failure"
+    raw["jobs"][-1]["conclusion"] = "skipped"
+    raw["jobs"].append({
+        "name": "publish-library-packages (agi-web, src)", "status": "completed", "conclusion": "success"
+    })
+    monkeypatch.setattr(module, "_run_gh_json", lambda args: raw)
+    monkeypatch.setattr(module, "_local_tag_commit", lambda *args: None)
+
+    def verify(**overrides):
+        return module._maintenance_publication_check(
+            {**publication, **overrides}, manifest["release"], repo_root=Path.cwd(),
+            check_github_runs=True, github_repo="ThalesGroup/agilab",
+        )["status"]
+
+    assert verify() == "pass"
+    assert verify(github_release_url="https://example.test/other") == "fail"
+    assert verify(github_release_commit="b" * 40) == "fail"
+    assert verify(attempt="4") == "fail"
+    assert verify(packages=["agilab"]) == "fail"
+    raw["jobs"][1]["conclusion"] = "failure"
+    assert verify() == "fail"
+    text = module.render_release_proof(manifest)
+    assert "Maintenance publication" in text and "Recorded release proof" in text
+    assert manifest["release"]["github_release_url"] in text
+    assert publication["github_release_url"] in text
+    monkeypatch.setattr(module, "_load_project_version", lambda *_: "2099.01.02")
+    refreshed = module.refresh_manifest_from_local(manifest, github_release_tag="v2099.01.02")
+    assert "maintenance_publication" not in refreshed
+    assert "Maintenance publication" not in module.render_release_proof(refreshed)
+
+
 def test_release_proof_source_ahead_rendering_is_explicit() -> None:
     module = _load_module()
     manifest = module.load_manifest(Path("docs/source/data/release_proof.toml"))
