@@ -618,6 +618,10 @@ class AGI:
         *,
         include_best_single_node: bool = False,
     ) -> None:
+        # A Dask-only benchmark has no preceding local run to initialize these.
+        entrypoint_support._prepare_run_execution(AGI, env, mode_range[0] & rapids_mode_mask)
+        AGI._jobs = bg.BackgroundJobManager()
+        AGI._phase_timings = []
         await capacity_support.benchmark_dask_modes(
             AGI,
             env,

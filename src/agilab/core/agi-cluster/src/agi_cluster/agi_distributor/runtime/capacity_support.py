@@ -7,7 +7,7 @@ import time
 from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, cast
+from typing import Any, Dict, List, Mapping, cast
 
 import humanize
 import numpy as np
@@ -23,11 +23,6 @@ from agi_node.agi_dispatcher.base_worker import BaseWorker
 logger = logging.getLogger(__name__)
 CALIBRATION_CACHE_TTL_SECONDS_ENV = "AGILAB_CALIBRATION_CACHE_TTL_SECONDS"
 DEFAULT_CALIBRATION_CACHE_TTL_SECONDS = 300.0
-
-
-def _is_cython_installed(env: AgiEnv) -> bool:
-    cython_check = cast(Callable[[AgiEnv], bool], BaseWorker._is_cython_installed)
-    return cython_check(env)
 
 
 def _benchmark_path(env: AgiEnv) -> Path:
@@ -140,6 +135,8 @@ def _capacity_update_row(
 def _benchmark_result_or_raise(run: Any, *, mode: int | str, variant: str) -> str:
     if isinstance(run, str):
         return run
+    if isinstance(run, Mapping) and run.get("status") == "error":
+        raise RuntimeError(f"Benchmark {variant} mode {mode} failed: {run.get('message') or 'Execution failed'}")
     raise RuntimeError(
         f"Benchmark {variant} mode {mode} did not return a timing string; got {type(run).__name__}."
     )
@@ -412,28 +409,14 @@ async def benchmark(
     else:
         raise TypeError("Benchmark mode must be None, an int, or a list of ints.")
     benchmark_modes = benchmark_modes or list(range(8))
+    # Benchmarks may measure run modes only. Deployment is an explicit action.
+    if any(mode < 0 or mode >= agi_cls._INSTALL_MODE for mode in benchmark_modes):
+        raise ValueError("Benchmark modes must be execution modes between 0 and 15.")
     rapids_mode_mask = agi_cls._RAPIDS_SET if request.rapids_enabled else agi_cls._RAPIDS_RESET
     runs: Dict[int | str, Dict[str, Any]] = {}
 
     benchmark_path = _benchmark_path(env)
 
-    if not _is_cython_installed(env):
-        logger.info(
-            "Compiled worker module '%s_cy' is not importable; auto-installing "
-            "with CYTHON_MODE for the benchmark. If a regular run with the "
-            "cython mode bit (2) fails the same way, re-install the app with "
-            "cython enabled (install.py --with-cython, or declare "
-            "[tool.agilab.cython].enabled = true in the project pyproject).",
-            getattr(env, "target_worker", "worker"),
-        )
-        await agi_cls.install(
-            env,
-            scheduler=request.scheduler,
-            workers=request.workers,
-            verbose=request.verbose,
-            modes_enabled=agi_cls.CYTHON_MODE,
-            **request.to_app_kwargs(),
-        )
     if os.path.exists(benchmark_path):
         os.remove(benchmark_path)
     local_modes = [mode for mode in benchmark_modes if not (mode & agi_cls.DASK_MODE)]
@@ -531,8 +514,11 @@ async def benchmark_dask_modes(
 
     first_mode = mode_range[0] & rapids_mode_mask
     agi_cls._mode = first_mode
-    await agi_cls._start(request.scheduler)
+    agi_cls._startup_in_progress = True
     try:
+        if await agi_cls._start(request.scheduler) is False:
+            raise RuntimeError("Dask startup did not complete")
+        agi_cls._startup_in_progress = False
         for mode in mode_range:
             run_mode = mode & rapids_mode_mask
             agi_cls._mode = run_mode
@@ -622,7 +608,10 @@ async def benchmark_dask_modes(
         # This is the final benchmark stop: clear _mode_auto so stop() shuts
         # the Dask client/scheduler down even for partial mode ranges.
         agi_cls._mode_auto = False
-        await agi_cls._stop()
+        try:
+            await agi_cls._stop()
+        finally:
+            agi_cls._startup_in_progress = False
 
 
 async def calibration(agi_cls: Any, log: Any = logger) -> None:
