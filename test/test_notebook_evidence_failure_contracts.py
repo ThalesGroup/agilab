@@ -266,6 +266,41 @@ def test_export_sync_identifies_which_persisted_evidence_changed(export_bundle, 
     assert status["handoff_changed"] is (changed == "handoff")
 
 
+@pytest.mark.parametrize("damage", ["omitted", "empty", "no_digest", "no_path", "malformed"])
+def test_export_rejects_incomplete_sidecar_source_snapshot(export_bundle, damage):
+    export, path, linked, _, manifest_path = export_bundle
+    manifest = json.loads(manifest_path.read_text())
+    sources = manifest["view_sync"]["sources"]
+    if damage == "omitted":
+        del manifest["view_sync"]
+    elif damage == "empty":
+        sources.clear()
+    elif damage == "no_digest":
+        sources[0]["sha256"] = ""
+    elif damage == "no_path":
+        del sources[0]["path"]
+    else:
+        sources[0] = None
+    manifest_path.write_text(json.dumps(manifest))
+    linked.write_text("changed")
+    status = export.notebook_view_sync_status(path)
+    assert status["state"] == "unverified"
+    assert not status["verification"]["ok"]
+    assert not status["ok"]
+
+
+def test_export_rejects_matching_but_malformed_source_records(export_bundle):
+    export, path, _, handoff, manifest_path = export_bundle
+    data = json.loads(path.read_text())
+    data["metadata"]["agilab"]["view_sync"]["sources"][0]["sha256"] = ""
+    path.write_text(export.notebook_export_json_text(data))
+    manifest = export.build_notebook_export_manifest(
+        data, path, handoff_path=handoff, handoff_sha256=hashlib.sha256(handoff.read_bytes()).hexdigest()
+    )
+    manifest_path.write_text(json.dumps(manifest))
+    assert export.notebook_view_sync_status(path)["state"] == "unverified"
+
+
 def test_export_missing_linked_source_is_reported_as_unavailable(export_bundle):
     export, path, linked, _, _ = export_bundle
     assert export.notebook_view_sync_status(path)["state"] == "synced"

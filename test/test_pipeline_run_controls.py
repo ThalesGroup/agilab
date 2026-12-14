@@ -1190,6 +1190,42 @@ def test_legacy_migration_preserves_user_code_and_only_changes_sdk_tokens():
     )
 
 
+def test_legacy_migration_resolves_sdk_names_in_their_own_scope():
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    code = (
+        "from other import RunRequest\n"
+        "def make(value=RunRequest(steps='unrelated')):\n"
+        "    from agi_cluster.agi_distributor import RunRequest, StepRequest\n"
+        "    return RunRequest(steps=[StepRequest(name='steps')])\n"
+        "async def other(RunRequest):\n"
+        "    return RunRequest(steps='user')\n"
+        "async def aliased():\n"
+        "    import agi_cluster.agi_distributor as sdk\n"
+        "    return sdk.RunRequest(steps=[sdk.StepRequest()])\n"
+        "make()\n"
+    )
+    migrated = (
+        code.replace("import RunRequest, StepRequest", "import RunRequest, StageRequest as StepRequest")
+        .replace("RunRequest(steps=[", "RunRequest(stages=[")
+        .replace("sdk.StepRequest()", "sdk.StageRequest()")
+    )
+    assert normalize(code) == (migrated, True)
+    assert normalize(migrated) == (migrated, False)
+
+
+def test_legacy_migration_preserves_shadowed_names_in_nested_scopes():
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    code = (
+        "from agi_cluster.agi_distributor import RunRequest\n"
+        "def helper(RunRequest):\n"
+        "    return RunRequest(steps=1)\n"
+        "def make():\n"
+        "    return RunRequest(steps=[])\n"
+        "user = lambda RunRequest: RunRequest(steps=1)\n"
+    )
+    assert normalize(code) == (code.replace("steps=[]", "stages=[]"), True)
+
+
 def test_pipeline_run_controls_normalizes_legacy_step_request_snippet() -> None:
     module = _import_pipeline_run_controls()
     stale_code = (
