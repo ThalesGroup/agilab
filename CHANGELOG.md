@@ -26,6 +26,10 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 
 ## Unreleased
 
+## [2026.12.14] - 2026-12-14
+
+GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.14
+
 - Share the text corpus and forecast notebook across demo variants in the wheel. Offline downloads still include the complete files and verification receipts.
 - Train the opt-in Python 3.12 latent-space playground with PyTorch. The source checkout includes the page and its training loop.
 - Share the Plotly barycentric projection between the simplex map and the latent-space page. Install the matching agi-pages version with these pages.
@@ -52,6 +56,12 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 #### Dependencies
 
 - Require pypdf >=7.0.1,<8 for local PDF ingestion and allow HiGHS 1.16 through highspy >=1.15.1,<1.17, retaining the existing one-thread solver setting.
+
+### Changed
+
+- Published AGILAB `2026.12.14` to PyPI for `agi-env`, `agi-gui`, `agi-web`, `agi-page-simplex-map`, `agi-page-geospatial-3d`, `agi-page-network-map`, `agi-pages`, `agi-node`, `agi-cluster`, `agi-core`, `agi-app-polars-execution`, `agi-app-flight-telemetry`, `agi-app-multi-dag`, `agi-app-weather-forecast`, `agi-app-pytorch-playground`, `agi-app-learning-assessment`, `agi-app-uav-relay-queue`, `agi-apps`, and `agilab`.
+- Updated release metadata so public docs, changelog, PyPI, and GitHub Releases point to the same source tag.
+- Kept release follow-up available through the explicit workflow_dispatch release workflow; pushing a tag does not trigger it.
 
 ## [2026.12.08] - 2026-12-11
 
@@ -1437,3 +1447,4 @@ GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.06.04
 [2026.10.12]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.10.12
 [2026.10.13]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.10.13
 [2026.11.02]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.11.02
+[2026.12.14]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.14

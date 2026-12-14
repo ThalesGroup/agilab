@@ -7,20 +7,6 @@ Release Proof
 This page distinguishes published packages from the release with complete
 installation, continuous integration and demo evidence.
 
-Maintenance publication
------------------------
-
-`PyPI 2026.12.08 <https://pypi.org/project/agilab/2026.12.8/>`__ and `v2026.12.08-4 <https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.08-4>`__ cover ``agilab``, ``agi-web``, ``agi-gui``, ``agi-pages``.
-
-`Publication attempt 5 <https://github.com/ThalesGroup/agilab/actions/runs/48046273330/attempts/5>`__ published the packages and release assets. The hosted demo sync failed and the release proof job was skipped. The evidence below applies to the earlier release.
-
-
-.. note::
-
-   The source checkout is intentionally ahead of the recorded release
-   ``2026.11.02``. The package and links below still describe that exact
-   published release.
-
 Recorded release proof
 ----------------------
 
@@ -31,13 +17,13 @@ Recorded release proof
    * - Item
      - Public evidence
    * - Package version
-     - ``agilab[examples]==2026.11.02`` on `PyPI <https://pypi.org/project/agilab/>`__
+     - ``agilab[examples]==2026.12.14`` on `PyPI <https://pypi.org/project/agilab/>`__
    * - GitHub release
-     - `v2026.11.02 <https://github.com/ThalesGroup/agilab/releases/tag/v2026.11.02>`__
+     - `v2026.12.14 <https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.14>`__
    * - Dataset release
      - `datasets-82d4b1accb144409 <https://github.com/ThalesGroup/agilab/releases/tag/datasets-82d4b1accb144409>`__ for ``13`` tracked dataset files; manifest ``82d4b1accb144409af883b3600dab54400aa30cb65034e2c122307020b070d75``
    * - Hosted demo
-     - `jpmorard/agilab <https://huggingface.co/spaces/jpmorard/agilab>`__ at Space commit ``f3961cad08e5332e77dfab3a6cdda1c8308f70cb``
+     - `jpmorard/agilab <https://huggingface.co/spaces/jpmorard/agilab>`__ at Space commit ``cd98626357b054f95866a8d154e8526dafe1b20f``
    * - Public guardrails
      - `repo-guardrails run 42046199451 <https://github.com/ThalesGroup/agilab/actions/runs/42046199451>`__ at commit ``d9a7d853dd8f`` successful historical public guardrails run on the linked main revision; skipped jobs remain out of scope
    * - Docs source guard
@@ -47,7 +33,7 @@ Recorded release proof
    * - Coverage
      - `coverage run 42034249564 <https://github.com/ThalesGroup/agilab/actions/runs/42034249564>`__ at commit ``81d43cf6d163`` successful historical coverage workflow on the linked main revision; no coverage claim for the current source or release
    * - PyPI publish
-     - `pypi-publish run 41460902153 <https://github.com/ThalesGroup/agilab/actions/runs/41460902153/attempts/1>`__ at commit ``d13af54e2d41`` publication workflow for the recorded release commit; see the linked attempt for its final result
+     - `pypi-publish run 49337727023 <https://github.com/ThalesGroup/agilab/actions/runs/49337727023/attempts/1>`__ at commit ``41d6a5619bb6`` publication workflow for the recorded release commit; see the linked attempt for its final result
 
 What was proved
 ---------------
@@ -56,7 +42,7 @@ What was proved
 
   .. code-block:: bash
 
-     python -m pip install "agilab[examples]==2026.11.02"
+     python -m pip install "agilab[examples]==2026.12.14"
      python -m agilab.lab_run first-proof --json --max-seconds 60
 
 - The pinned GitHub Actions rows record successful repository, documentation,
@@ -96,7 +82,7 @@ the current source checkout:
    python -m venv .venv
    . .venv/bin/activate
    python -m pip install --upgrade pip
-   python -m pip install "agilab[examples]==2026.11.02"
+   python -m pip install "agilab[examples]==2026.12.14"
    python -m agilab.lab_run first-proof --json --max-seconds 60
 
 Use :doc:`quick-start` when you want the fuller source-checkout path with the
