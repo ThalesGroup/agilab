@@ -18,5 +18,5 @@
   "source_hint": "docs/source",
   "source_status": "unavailable",
   "sync_tool": "tools/sync_docs_source.py",
-  "target_digest_sha256": "b5ec0293318d3bd2464aae52f08f6e636a6da5816258ff77da050b314938e32a"
+  "target_digest_sha256": "761aed7ae26435c73cc672de927ae08836f37827fac4dc23c9684b3ea70f7c28"
 }

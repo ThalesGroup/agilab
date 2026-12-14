@@ -22,7 +22,7 @@ Every shipped view bundle has a local README, a source-controlled preview, direc
 
 | View | View |
 |---|---|
-| [![app_ui preview](apps-pages-gallery/app_ui.svg)](app_ui)<br>**app_ui**<br>Launches app-owned interactive native Python UI surfaces from ANALYSIS. | [![autoencoder_latentspace preview](apps-pages-gallery/autoencoder_latentspace.svg)](autoencoder_latentspace)<br>**autoencoder_latentspace**<br>Opt-in playground exception for TensorFlow/Keras latent projections; it trains a small autoencoder in-page and is not a generic app-agnostic sidecar. |
+| [![app_ui preview](apps-pages-gallery/app_ui.svg)](app_ui)<br>**app_ui**<br>Launches app-owned interactive native Python UI surfaces from ANALYSIS. | [![autoencoder_latentspace preview](apps-pages-gallery/autoencoder_latentspace.svg)](autoencoder_latentspace)<br>**autoencoder_latentspace**<br>Opt-in playground exception for PyTorch latent projections; it trains a small autoencoder in-page and is not a generic app-agnostic sidecar. |
 | [![view_barycentric preview](apps-pages-gallery/view_barycentric.svg)](view_barycentric)<br>**view_barycentric**<br>Plots proportion-style KPI features on a barycentric/simplex surface. | [![view_data_io_decision preview](apps-pages-gallery/view_data_io_decision.svg)](view_data_io_decision)<br>**view_data_io_decision**<br>Reviews data-ingestion and strategy-selection evidence. |
 | [![view_forecast_analysis preview](apps-pages-gallery/view_forecast_analysis.svg)](view_forecast_analysis)<br>**view_forecast_analysis**<br>Reviews forecast metrics and prediction tables for time-series workflows. |  |
 | [![view_live_artifacts preview](apps-pages-gallery/view_live_artifacts.svg)](view_live_artifacts)<br>**view_live_artifacts**<br>Watches exported evidence, manifests, logs, text, CSVs, and images while a run is active. | [![view_maps preview](apps-pages-gallery/view_maps.svg)](view_maps)<br>**view_maps**<br>Explores geolocated datasets with map, sampling, palette, and basemap controls. |
@@ -95,7 +95,7 @@ Experimental and opt-in views:
 
 - autoencoder_latentspace
   - uv run python -m agi_web.react_python_host src/agilab/apps-pages/autoencoder_latentspace/src/autoencoder_latentspace/main.py -- --active-app src/agilab/apps/builtin/flight_telemetry_project
-  - Opt-in playground exception for Python 3.12 teaching sessions. It trains a small TensorFlow/Keras autoencoder in-page, so it is intentionally not part of the public `agi-pages` umbrella or the generic app-agnostic sidecar set.
+  - Opt-in playground exception for Python 3.12 teaching sessions. It trains a small PyTorch autoencoder in-page, so it is intentionally not part of the public `agi-pages` umbrella or the generic app-agnostic sidecar set.
 
 ## Repository Pages (optional)
 

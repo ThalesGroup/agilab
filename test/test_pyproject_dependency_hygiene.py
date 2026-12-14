@@ -653,8 +653,12 @@ def test_worker_manifests_do_not_depend_on_streamlit() -> None:
     assert violations == []
 
 
-def test_all_manifest_and_lock_profiles_exclude_streamlit() -> None:
-    """Native UI and notebook profiles must not regain the retired host transitively."""
+def test_all_manifest_and_lock_profiles_exclude_retired_dependencies() -> None:
+    """Keep retired UI and training dependencies out of every install profile."""
+    def retired(name: str) -> bool:
+        normalized = name.lower().replace("_", "-")
+        return normalized.startswith(("streamlit", "tensorflow", "tf-nightly", "tf-keras", "keras")) or normalized == "universal-offline-ai-chatbot"
+
     pyprojects = [REPO_ROOT / "pyproject.toml", *(REPO_ROOT / "src").rglob("pyproject.toml")]
     violations: list[str] = []
     for pyproject in sorted(set(pyprojects)):
@@ -670,15 +674,14 @@ def test_all_manifest_and_lock_profiles_exclude_streamlit() -> None:
             for dependency in group:
                 if not isinstance(dependency, str):
                     continue
-                name = Requirement(dependency).name.lower().replace("_", "-")
-                if name.startswith("streamlit") or name == "universal-offline-ai-chatbot":
+                if retired(Requirement(dependency).name):
                     violations.append(f"{pyproject.relative_to(REPO_ROOT)}: {dependency}")
     lock = _load_pyproject(REPO_ROOT / "uv.lock")
     for package in lock["package"]:
-        if package["name"].startswith("streamlit"):
+        if retired(package["name"]):
             violations.append(f"uv.lock: {package['name']}")
         for dependency in package.get("dependencies", []):
-            if dependency["name"].startswith("streamlit"):
+            if retired(dependency["name"]):
                 violations.append(f"uv.lock: {package['name']} -> {dependency['name']}")
     assert violations == []
 
@@ -947,7 +950,7 @@ def test_stale_or_component_ui_dependencies_are_bounded() -> None:
         "src/agilab/apps-pages/view_barycentric/pyproject.toml": {"barviz", "scikit-learn", "sqlalchemy"},
         "src/agilab/apps-pages/autoencoder_latentspace/pyproject.toml": {
             "barviz",
-            "keras",
+            "torch",
             "scikit-learn",
             "sqlalchemy",
         },
