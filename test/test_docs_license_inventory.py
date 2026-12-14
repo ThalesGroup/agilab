@@ -282,3 +282,31 @@ def test_snapshot_mode_rejects_symlinks(tmp_path: Path, monkeypatch) -> None:
         module.main([
             "--docs-source", str(alias), "--preserve-existing-snapshot", "2026-10-04"
         ])
+
+
+def test_inventory_preserves_editable_packages_and_compiles_umbrella_alias_once(tmp_path, monkeypatch):
+    module = _load_module()
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    manifest = tmp_path / "pyproject.toml"
+    manifest.write_text('[project.optional-dependencies]\noffline = ["agilab[local-llm]==1"]\n')
+    local = tmp_path / "env"
+    local.mkdir()
+    (local / "pyproject.toml").write_text('[project]\nname = "agi-env"\nversion = "1.2"\n')
+
+    def compile_lock(cmd, **kwargs):
+        assert cmd[-2:] == ["--extra", "local-llm"]
+        assert "offline" not in cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout="""
+[[packages]]
+name = "agi-env"
+directory = {path = "env", editable = true}
+[[packages]]
+name = "numpy"
+version = "2.3.0"
+""")
+
+    monkeypatch.setattr(module.subprocess, "run", compile_lock)
+    spec = module.InventorySpec(module.PACKAGE_CONTRACTS[0], (manifest,), ("offline", "local-llm"))
+    pins, packages = module._resolved_requirements(spec)
+    assert pins == ["numpy==2.3.0"]
+    assert packages == [{"name": "agi-env", "version": "1.2", "license": "BSD-3-Clause"}]
