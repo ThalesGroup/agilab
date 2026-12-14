@@ -1061,8 +1061,10 @@ def test_pipeline_run_controls_run_all_stages_handles_early_exits(tmp_path, monk
     assert any(kind == "error" and "Snippet file is not configured" in message for kind, message in fake_st.messages)
 
     fake_st.session_state["snippet_file"] = str(tmp_path / "snippet.py")
-    monkeypatch.setattr(module, "_acquire_pipeline_run_lock", lambda *_args, **_kwargs: None)
-    module.run_all_stages(
+    refused = []
+    monkeypatch.setattr(module, "_acquire_pipeline_run_lock", lambda *a, **kw: refused.append(True))
+    monkeypatch.setattr(module, "execute_pipeline_lifecycle", lambda *a, **kw: pytest.fail("Lock refused"))
+    result = module.run_all_stages(
         tmp_path / "lab",
         "page",
         tmp_path / "lab_stages.toml",
@@ -1071,6 +1073,7 @@ def test_pipeline_run_controls_run_all_stages_handles_early_exits(tmp_path, monk
         load_all_stages_fn=lambda *_args: [{"C": "print(1)"}],
         stream_run_command_fn=lambda *_args, **_kwargs: "",
     )
+    assert result is None and refused == [True]
     assert fake_st.session_state["page__run_logs"].count("Run pipeline invoked.") == 3
 
 
@@ -1162,6 +1165,31 @@ def test_pipeline_run_controls_blocks_legacy_agi_run_before_lock(tmp_path, monke
     assert not any("Running stage 1" in line for line in fake_st.session_state["page__run_logs"])
 
 
+def test_legacy_migration_preserves_user_code_and_only_changes_sdk_tokens():
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    for code in (
+        'print(dict(RunRequest=1, steps=2), "steps")',
+        'StepRequestId = "StepRequest"  # steps',
+        'from other import RunRequest\nRunRequest(steps=1)',
+        'from agi_cluster.agi_distributor import RunRequest\nRunRequest = dict\nRunRequest(steps=1)',
+        'from agi_cluster.agi_distributor import RunRequest\nfrom other import RunRequest\nRunRequest(steps=1)',
+        'RunRequest(steps=',
+    ):
+        assert normalize(code) == (code, False)
+    code = (
+        "from agi_cluster.agi_distributor import RunRequest as R, StepRequest as S\n"
+        "data = {'steps': 'StepRequest'}  # steps\n"
+        "é = 'steps'; r = R(steps=[S(name='steps')])\n"
+    )
+    migrated = code.replace("StepRequest as S", "StageRequest as S").replace("R(steps=", "R(stages=")
+    assert normalize(code) == (migrated, True)
+    assert normalize(migrated) == (migrated, False)
+    qualified = "import agi_cluster.agi_distributor as sdk\nsdk.RunRequest(steps=[sdk.StepRequest()])"
+    assert normalize(qualified) == (
+        "import agi_cluster.agi_distributor as sdk\nsdk.RunRequest(stages=[sdk.StageRequest()])", True
+    )
+
+
 def test_pipeline_run_controls_normalizes_legacy_step_request_snippet() -> None:
     module = _import_pipeline_run_controls()
     stale_code = (
@@ -1173,10 +1201,9 @@ def test_pipeline_run_controls_normalizes_legacy_step_request_snippet() -> None:
     normalized, changed = module._normalize_legacy_agi_run_request_code(stale_code)
 
     assert changed is True
-    assert "StepRequest" not in normalized
-    assert "StageRequest" in normalized
-    assert "stages = [StageRequest" in normalized
-    assert "RunRequest(mode=4, stages=stages)" in normalized
+    assert "StageRequest as StepRequest" in normalized
+    assert "steps = [StepRequest" in normalized
+    assert "RunRequest(mode=4, stages=steps)" in normalized
 
     unchanged, changed = module._normalize_legacy_agi_run_request_code("steps = ['plain runpy loop']\n")
     assert changed is False

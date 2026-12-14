@@ -2037,6 +2037,12 @@ def notebook_view_sync_status(
     elif failed_checks:
         state = "support_changed"
         summary = "Notebook export support files changed or are unavailable."
+    elif unavailable_source_count:
+        state = "partially_verified"
+        summary = (
+            "The notebook matches its export manifest. "
+            f"Linked sources unavailable for comparison: {unavailable_source_count}."
+        )
     else:
         state = "synced"
         summary = "Notebook, export manifest, and linked AGILAB view/app sources are synchronized."
@@ -2048,7 +2054,7 @@ def notebook_view_sync_status(
     )
     return {
         "schema": NOTEBOOK_VIEW_SYNC_STATUS_SCHEMA,
-        "ok": bool(verification.get("ok")),
+        "ok": state == "synced" and bool(verification.get("ok")),
         "state": state,
         "summary": summary,
         "notebook_changed": notebook_changed,

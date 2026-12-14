@@ -1,10 +1,10 @@
 ---
 schema: agilab.maintenance_memory.v1
 source: src/agilab/pages/4_ANALYSIS.py
-source_sha256: 78a7aeb175d0c5d8b00e8ca621df7559517c3e5fa3a5382cee0b242d244510a3
+source_sha256: 98b25c797d1995bd9b64efb0044a0dc0c7ea3af5bf507e489d9b786378a8b3e3
 title: ANALYSIS page session environment and sidecar ownership contract
-previous_verified_commit: c8387f96015503d20420664334f58968a9390551
-verified_worktree_base: 299ede5aa7509f6943cce01f8f11100c4e815bc3
+previous_verified_commit: 8cea0c3bb23f1b603cacfa967fb7f21fb3909da7
+verified_worktree_base: 040365f429de8608b161b7f9ee98e9a76981b57f
 ---
 
 # ANALYSIS page session environment and sidecar ownership contract
@@ -83,3 +83,8 @@ focused ANALYSIS tests passed for project selection, concurrent sidecar launch,
 preparation cleanup, and inline execution/restoration (receipt
 `fe5c35000525ffa6`). The source hash identifies the reviewed working-tree file;
 `verified_worktree_base` identifies its base commit, not a published release.
+
+2026-12-14 re-verification of notebook status display. A portable export can
+pass integrity checks while a linked source is unavailable. ANALYSIS must warn
+about partial verification and preserve access to the notebook. The notebook
+evidence, ANALYSIS page and workflow tests passed.

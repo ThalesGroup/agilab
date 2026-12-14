@@ -1,6 +1,7 @@
 """Execution dispatch, evidence paths and lock ownership fail safely."""
 
 from contextlib import nullcontext
+import hashlib
 import importlib
 import json
 import os
@@ -175,7 +176,10 @@ def test_parallel_scripts_normalize_sdk_requests_and_record_an_empty_stdout_succ
         stages_file=tmp_path / "stages.toml", run_id="owned-wave", selected_map={}, engine_map={}, default_runtime=str(tmp_path),
         target_base=tmp_path, max_workers=2, manifest_stage_records=records, log_placeholder=None) == 2
     assert any("StageRequest" in source for source, _cwd, _env in received)
-    assert all("StepRequest" not in source for source, _cwd, _env in received)
+    normalized, _ = module._normalize_legacy_agi_run_request_code(legacy)
+    assert any("RunRequest(mode=4, stages=steps)" in source for source, _, _ in received)
+    assert records[0]["submitted_code_sha256"] == hashlib.sha256(legacy.encode()).hexdigest()
+    assert records[0]["code_sha256"] == hashlib.sha256(normalized.encode()).hexdigest()
     assert all(item[2]["AGILAB_PIPELINE_RUN_ID"] == "owned-wave" for item in received)
     assert all(record["status"] == "completed" and record["parallel_wave"] for record in records)
     assert any("no captured stdout" in line for line in ui.session_state["page__run_logs"])
@@ -214,7 +218,10 @@ def test_stage_adapter_preserves_sdk_dispatch_and_normalizes_the_authored_reques
     adapter, state, streams = configured_adapter(module, ui, env, tmp_path, entry, ui_engine)
     adapter._execute_stage(state, None, 0)
     assert len(streams) == 1
-    assert "StageRequest" in streams[0][0] and "StepRequest" not in streams[0][0]
+    normalized, _ = module._normalize_legacy_agi_run_request_code(code)
+    assert "StageRequest as StepRequest" in streams[0][0]
+    assert state.stage_records[0]["submitted_code_sha256"] == hashlib.sha256(code.encode()).hexdigest()
+    assert state.stage_records[0]["code_sha256"] == hashlib.sha256(normalized.encode()).hexdigest()
     assert streams[0][1]["extra_env"]["AGILAB_PIPELINE_RUN_ID"] == "owned-adapter"
     assert state.stage_records[0]["engine"] == "agi.run" and state.stage_records[0]["runtime"] == str(root)
     assert state.stage_records[0]["status"] == "completed"

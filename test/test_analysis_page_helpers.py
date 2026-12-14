@@ -1168,6 +1168,17 @@ def test_stale_app_ui_session_selection_without_declared_ui_is_filtered(
     assert state.selected_views == ("tri_gtia_view",)
 
 
+def test_unavailable_linked_source_shows_notebook_warning(tmp_path, monkeypatch):
+    module = _load_analysis_module()
+    warnings = []
+    monkeypatch.setattr(module, "st", SimpleNamespace(warning=warnings.append))
+    monkeypatch.setattr(module, "_notebook_view_sync_status", lambda _: {
+        "state": "partially_verified", "summary": "Linked sources unavailable for comparison: 1."
+    })
+    module._render_notebook_view_sync_status(tmp_path / "view.ipynb")
+    assert warnings == ["Notebook sync: Linked sources unavailable for comparison: 1."]
+
+
 def test_render_notebook_page_embeds_project_jupyter_sidecar(tmp_path: Path, monkeypatch):
     module = _load_analysis_module()
     project_root = tmp_path / "apps" / "flight_telemetry_project"

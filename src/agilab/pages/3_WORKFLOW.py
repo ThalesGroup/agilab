@@ -9,7 +9,10 @@ from pathlib import Path
 import importlib
 import importlib.util
 import time
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from agilab.pipeline.pipeline_execution import PipelineExecutionResult
 
 import re
 
@@ -361,9 +364,9 @@ def run_all_stages(
     pipeline_profile: str = "balanced",
     pipeline_max_workers: int = 1,
     pipeline_stage_deps: Optional[Any] = None,
-) -> None:
+) -> PipelineExecutionResult | None:
     """Execute selected stages with dependency-aware waves and per-stage virtual environments."""
-    _run_all_stages_impl(
+    return _run_all_stages_impl(
         lab_dir,
         index_page_str,
         stages_file,

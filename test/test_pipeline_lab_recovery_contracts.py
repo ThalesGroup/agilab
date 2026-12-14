@@ -99,6 +99,7 @@ def test_workflow_run_uses_current_native_log_container_after_rerender(lab_ui, m
     def run_stages(*_args, log_placeholder, **_kwargs):
         log_placeholder.code("Run pipeline invoked.")
         runs.append(log_placeholder)
+        return SimpleNamespace(status="completed")
 
     if action == "imported-stage":
         entries[0].update({"kind": "snippet", pipeline_lab.ORCHESTRATE_LOCKED_STAGE_KEY: True})

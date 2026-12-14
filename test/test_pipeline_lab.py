@@ -4950,7 +4950,7 @@ def test_display_lab_tab_run_pipeline_and_delete_all(monkeypatch, tmp_path):
         prepare_run_log_file=lambda *_args, **_kwargs: (tmp_path / "pipeline.log", None),
         push_run_log=lambda *_args, **kwargs: pushed_logs.append(kwargs.get("message") if "message" in kwargs else _args[1]),
         get_run_placeholder=lambda *_args, **_kwargs: None,
-        run_all_stages=lambda *args, **kwargs: run_calls.append((args, kwargs)),
+        run_all_stages=lambda *args, **kwargs: run_calls.append((args, kwargs)) or SimpleNamespace(status="completed"),
         capture_pipeline_snapshot=lambda *_args, **_kwargs: {"stages": ["alpha", "beta"]},
         remove_stage=lambda *args, **kwargs: remove_calls.append((args, kwargs)),
         bump_history_revision=lambda: bumped.append(True),
@@ -6413,7 +6413,10 @@ def test_display_lab_tab_import_snippet_without_runtime_resets_sequence(monkeypa
     assert save_calls[-1][1]["venv_map"] == {}
 
 
-def test_display_lab_tab_stale_lock_run_logs_without_file(monkeypatch, tmp_path):
+@pytest.mark.parametrize("refused", [False, True])
+def test_display_lab_tab_stale_lock_run_logs_without_file(monkeypatch, tmp_path, refused):
+    history = []
+    monkeypatch.setattr(pipeline_lab, "record_action_history", lambda *a, **kw: history.append(kw))
     pushed_logs: list[str] = []
     run_all_calls: list[tuple[tuple, dict]] = []
     fake_st = _FakeStreamlit(
@@ -6447,13 +6450,23 @@ def test_display_lab_tab_stale_lock_run_logs_without_file(monkeypatch, tmp_path)
         prepare_run_log_file=lambda *_args, **_kwargs: (None, "no log"),
         push_run_log=lambda *_args, **kwargs: pushed_logs.append(kwargs.get("message") if "message" in kwargs else _args[1]),
         get_run_placeholder=lambda *_args, **_kwargs: None,
-        run_all_stages=lambda *args, **kwargs: run_all_calls.append((args, kwargs)),
+        run_all_stages=lambda *args, **kwargs: run_all_calls.append((args, kwargs)) or (
+            None if refused else SimpleNamespace(status="completed")
+        ),
     )
     env = SimpleNamespace(active_app=tmp_path / "flight_telemetry_project", envars={}, app="flight_telemetry_project")
 
     pipeline_lab.display_lab_tab(tmp_path, "demo", tmp_path / "lab_stages.toml", tmp_path / "flight_telemetry_project", env, deps)
 
     assert run_all_calls and run_all_calls[-1][1]["force_lock_clear"] is True
+    assert "demo__run_log_file" not in fake_st.session_state
+    if refused:
+        assert history[-1]["status"] == "failed"
+        assert history[-1]["title"] == "Workflow did not start"
+        assert fake_st.session_state["demo__last_run_status"] == "failed"
+        assert ("rerun", "called") not in fake_st.messages
+        return
+    assert history[-1]["status"] == "done"
     assert any("unable to prepare log file: no log" in message for message in pushed_logs)
     assert any(kind == "code" and "existing log" in message for kind, message in fake_st.messages)
 
