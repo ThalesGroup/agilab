@@ -325,6 +325,27 @@ def test_release_plan_can_select_impacted_packages_from_base_ref(monkeypatch) ->
     ]
 
 
+@pytest.mark.parametrize("changed", [[], ["docs/source/index.rst"]])
+@pytest.mark.parametrize("skip_existing", [False, True])
+def test_empty_impact_skips_all_packages_and_registry_requests(monkeypatch, changed, skip_existing):
+    module = _load_module()
+    monkeypatch.setattr(module, "changed_paths_since", lambda *_: changed)
+    options = {
+        "impact_base_ref": "HEAD",
+        "skip_existing_pypi": skip_existing,
+        "pypi_artifacts_exist": lambda *_: pytest.fail("No artifacts to check"),
+    }
+    plan = module.release_plan(**options)
+    assert module.library_matrix(**options) == plan["library_matrix"] == []
+    assert plan["impact_package_seeds"] == plan["impact_package_closure"] == []
+    assert plan["library_selected"] == plan["umbrella_selected"] == "false"
+    assert plan["pypi_publish_selected"] == "false"
+    assert plan["provenance_packages"] == []
+    assert module.release_plan()["library_matrix"]
+    assert module.release_plan(impact_base_ref="HEAD", roles=["app-project"])["library_matrix"]
+    assert module.release_plan(impact_base_ref="HEAD", package_names=["agilab"])["umbrella_selected"] == "true"
+
+
 def test_release_plan_rejects_unknown_filters() -> None:
     module = _load_module()
 

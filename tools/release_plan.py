@@ -228,8 +228,9 @@ def _validate_filters(package_names: Sequence[str] | None, roles: Sequence[str] 
         raise ValueError(f"Unknown package role(s): {', '.join(unknown_roles)}")
 
 
-def _selected(package: Any, package_names: set[str], roles: set[str]) -> bool:
-    if package_names and package.name not in package_names:
+def _selected(package: Any, package_names: set[str] | None, roles: set[str]) -> bool:
+    # None means unrestricted. An empty impact calculation selects nothing.
+    if package_names is not None and package.name not in package_names:
         return False
     if roles and package.role not in roles:
         return False
@@ -315,7 +316,9 @@ def library_matrix(
         effective_package_names = tuple(
             impacted_release_package_names(resolved_repo_root, impact_base_ref)
         )
-    package_filter = set(effective_package_names)
+    package_filter = (
+        set(effective_package_names) if effective_package_names or (impact_base_ref and not roles) else None
+    )
     role_filter = set(roles or ())
     _validate_filters(effective_package_names, roles)
     packages = [
@@ -358,7 +361,9 @@ def release_plan(
         effective_package_names = tuple(
             expand_with_exact_dependents(impact_seeds, repo_root=resolved_repo_root)
         )
-    package_filter = set(effective_package_names)
+    package_filter = (
+        set(effective_package_names) if effective_package_names or (impact_base_ref and not roles) else None
+    )
     role_filter = set(roles or ())
     _validate_filters(effective_package_names, roles)
     candidate_matrix = [

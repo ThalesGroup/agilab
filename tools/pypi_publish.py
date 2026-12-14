@@ -2976,17 +2976,6 @@ def ensure_release_metadata_committed(files: list[str]) -> None:
         )
 
 
-def git_reset_pyprojects():
-    files = git_paths_to_commit()
-    if not files:
-        return
-    try:
-        run(["git", "checkout", "--", *files], cwd=REPO_ROOT)
-        print("[git] reset release metadata edits")
-    except Exception as e:
-        print(f"[git] warning: could not reset release metadata files: {e}")
-
-
 # ---------- Main ----------
 def _run_publisher():
     args = parse_args()
@@ -3408,12 +3397,14 @@ def _run_publisher():
                 "[git] release commit/tag finalization started; preserving current "
                 "metadata for explicit recovery instead of restoring stale bytes"
             )
-        elif (cfg.build_only or cfg.git_reset_on_failure) and not cfg.dry_run and not release_finalized:
-            if release_snapshot is not None:
-                restore_release_file_state(release_snapshot)
-                print("[git] restored release metadata files to pre-run snapshot")
-            elif not cfg.build_only:
-                git_reset_pyprojects()
+        elif (
+            (cfg.build_only or cfg.git_reset_on_failure)
+            and not cfg.dry_run
+            and not release_finalized
+            and release_snapshot is not None
+        ):
+            restore_release_file_state(release_snapshot)
+            print("[git] restored release metadata files to pre-run snapshot")
 
 
 def main():
