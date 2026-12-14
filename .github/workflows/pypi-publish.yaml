@@ -480,8 +480,21 @@ jobs:
     environment:
       name: pypi-release-approval
       url: https://github.com/${{ github.repository }}/releases/tag/${{ github.event.inputs.release_tag || github.ref_name }}
-    permissions: {}
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      - name: Checkout approved candidate
+        if: needs.release-plan.outputs.pypi_publish_selected == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Recheck dependency updates after approval
+        if: needs.release-plan.outputs.pypi_publish_selected == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release/dependency_review.py "$GITHUB_SHA"
       - name: Record approved release boundary
         run: echo "Release publication evidence approved for ${GITHUB_REF_NAME}."
 
