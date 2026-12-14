@@ -14,7 +14,7 @@ import zipfile
 from agi_web import python_ui as st
 
 from agilab.demos.notebook_demo_evidence import render_build_evidence
-from agilab.demos.notebook_app_runtime import missing_demo_dependencies, render_demo_dependency_guidance
+from agilab.demos.notebook_app_runtime import demo_artifact_path, missing_demo_dependencies, render_demo_dependency_guidance
 from agilab.demos.notebook_app_runtime import APP_EXECUTION_LOCK as _APP_LOCK, app_session_state
 
 DEMO_ROOT = Path(__file__).parent / "resources" / "text_notebook_demo"
@@ -77,7 +77,7 @@ def _read_verified_bundle(*, astra: bool = False, rtx: bool = False) -> tuple[di
                 raise ValueError(f"Text demo artifact is a symlink: {name}")
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
             raise ValueError(f"Invalid text demo hash: {name}")
-        content = path.read_bytes()
+        content = demo_artifact_path(demo_root, name).read_bytes()
         if hashlib.sha256(content).hexdigest() != expected:
             raise ValueError(f"Text demo artifact changed since verification: {name}")
         payload[name] = content
@@ -120,6 +120,12 @@ def _run_verified_app(payload: dict[str, bytes], *, astra: bool = False, rtx: bo
         sys.modules["text_core"] = module
         try:
             exec(compile(payload["text_core.py"], module.__file__, "exec"), module.__dict__)
+            # Standalone downloads keep their own data/ directory. Installed
+            # variants use the same path that was checked against their receipt.
+            if rtx:
+                module.DEFAULT_CORPUS = demo_artifact_path(demo_root, "data/wiki_news.csv")
+            elif astra:
+                module.CORPUS_PATH = demo_artifact_path(demo_root, "data/wiki_news.csv")
             app_path = str(demo_root / "app.py")
             with app_session_state(st.session_state, state_name,
                                    ("analysis_result", "qwen_text_atlas_result", "qwen_text_atlas_params", "last_result")):

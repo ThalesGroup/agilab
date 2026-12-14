@@ -133,10 +133,16 @@ def test_built_wheel_preserves_every_registered_demo_and_resource(tmp_path):
     }
     assert expected
     with zipfile.ZipFile(wheel) as archive:
+        shared = {
+            f"agilab/demos/resources/{family}_notebook_demo_{variant}/{asset}":
+            f"agilab/demos/resources/{family}_notebook_demo/{asset}"
+            for family, asset in (("text", "data/wiki_news.csv"), ("forecast", "source/original.ipynb"))
+            for variant in ("astra", "rtx")
+        }
         missing = expected.keys() - set(archive.namelist())
-        assert not missing, f"Demo resources missing from wheel: {sorted(missing)}"
+        assert missing == shared.keys(), f"Unexpected demo resource layout: {sorted(missing)}"
         for name, content in expected.items():
-            assert archive.read(name) == content, (
+            assert archive.read(shared.get(name, name)) == content, (
                 f"Demo resource changed in wheel: {name}"
             )
         archive.extractall(extracted)

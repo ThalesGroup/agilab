@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 import tomllib
+from tempfile import TemporaryDirectory
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -110,6 +111,37 @@ def inventory_specs(repo_root: Path = ROOT) -> tuple[InventorySpec, ...]:
     return tuple(specs)
 
 
+def _resolved_requirements(spec: InventorySpec) -> tuple[list[str], list[dict]]:
+    # depgather cannot parse uv's editable "-e ../..." lines as PEP 508.
+    # Preserve the full graph, but read local versions from the checkout.
+    pins = set()
+    local = {}
+    for manifest in spec.manifests:
+        cmd = ["uv", "pip", "compile", "--format", "pylock.toml", str(manifest)]
+        for extra in spec.extras:
+            # offline is an alias for local-llm. Compiling a self-reference
+            # would require the unpublished umbrella version on PyPI.
+            if extra == "offline" and "local-llm" in spec.extras:
+                aliases = _load_pyproject(manifest)["project"]["optional-dependencies"][extra]
+                if len(aliases) == 1 and aliases[0].startswith("agilab[local-llm]=="):
+                    continue
+            cmd.extend(["--extra", extra])
+        result = subprocess.run(cmd, cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True)
+        for package in tomllib.loads(result.stdout).get("packages", []):
+            name = package["name"]
+            if "directory" not in package:
+                pins.add(f"{name}=={package['version']}")
+                continue
+            path = (ROOT / package["directory"]["path"] / "pyproject.toml").resolve()
+            if not path.is_relative_to(ROOT) or name not in LOCAL_PACKAGE_LICENSES:
+                raise ValueError(f"Unrecognized local dependency {name}")
+            project = _load_pyproject(path)["project"]
+            if project["name"] != name:
+                raise ValueError(f"Unexpected project in {path}")
+            local[name] = dict(name=name, version=project["version"], license=LOCAL_PACKAGE_LICENSES[name])
+    return sorted(pins), list(local.values())
+
+
 def _run_licensecheck(spec: InventorySpec) -> dict:
     cmd = [
         "uv",
@@ -124,12 +156,16 @@ def _run_licensecheck(spec: InventorySpec) -> dict:
         "--format",
         "json",
         "--requirements-paths",
-        *(str(path) for path in spec.manifests),
     ]
-    if spec.extras:
-        cmd.extend(["--extras", *spec.extras])
-
-    completed = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=False)
+    pins, local = _resolved_requirements(spec)
+    if not pins:
+        return {"packages": local, "info": {"version": "not required"}}
+    with TemporaryDirectory() as directory:
+        requirements = Path(directory) / "requirements.txt"
+        requirements.write_text("\n".join(pins) + "\n", encoding="utf-8")
+        completed = subprocess.run(
+            [*cmd, str(requirements)], cwd=ROOT, text=True, capture_output=True, check=False
+        )
     if completed.returncode:
         raise RuntimeError(
             "licensecheck failed for "
@@ -138,7 +174,9 @@ def _run_licensecheck(spec: InventorySpec) -> dict:
             f"stderr:\n{completed.stderr}"
         )
     try:
-        return json.loads(completed.stdout)
+        report = json.loads(completed.stdout)
+        report['packages'].extend(local)
+        return report
     except json.JSONDecodeError as exc:
         raise RuntimeError(
             f"licensecheck produced invalid JSON for {spec.package.name}\n"

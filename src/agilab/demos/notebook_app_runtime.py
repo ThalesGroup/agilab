@@ -16,6 +16,26 @@ from threading import RLock
 # Their execution contexts must use the same lock, even across different demos.
 APP_EXECUTION_LOCK = RLock()
 
+
+def demo_artifact_path(root: Path, relative: str) -> Path:
+    """Resolve shared wheel assets while keeping standalone demo trees self-contained."""
+    path = root / relative
+    if path.exists() or path.is_symlink():
+        return path
+    base = root.name.removesuffix("_astra").removesuffix("_rtx")
+    shared = {
+        "text_notebook_demo": "data/wiki_news.csv",
+        "forecast_notebook_demo": "source/original.ipynb",
+    }
+    if root.name not in (base + "_astra", base + "_rtx") or shared.get(base) != relative:
+        return path
+    source = root.with_name(base)
+    for part in (source, source / Path(relative).parent, source / relative):
+        if part.is_symlink():
+            raise ValueError(f"Shared demo artifact is a symlink: {relative}")
+    return source / relative
+
+
 # These are real runtime imports of the sealed apps and their local helpers.
 # Keep the variants distinct: the RTX free-threading app uses only stdlib.
 _DEMO_DEPENDENCIES = {
