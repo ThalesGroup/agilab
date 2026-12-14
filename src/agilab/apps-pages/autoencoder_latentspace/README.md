@@ -4,7 +4,7 @@
 
 Package: `agi-page-latent-space`
 
-Opt-in playground exception for TensorFlow/Keras latent projections and reconstruction behavior.
+Opt-in playground exception for PyTorch latent projections and reconstruction behavior.
 
 ## When To Use It
 
@@ -12,7 +12,7 @@ Use for heavier Python 3.12 teaching or exploration sessions where latent-space 
 
 ## Opt-In Boundary
 
-Most apps-pages inspect artifacts produced by the active app. This page is different: it builds and fits a TensorFlow/Keras autoencoder from the selected dataframe to demonstrate latent projections. Keep reproducible training workflows in app projects; use this bundle only when the in-page teaching loop is intentional.
+Most apps-pages inspect artifacts produced by the active app. This page is different: it builds and fits a PyTorch autoencoder from the selected dataframe to demonstrate latent projections. Keep reproducible training workflows in app projects; use this bundle only when the in-page teaching loop is intentional.
 
 ## Expected Inputs
 

@@ -14,7 +14,7 @@
   <rect x="52" y="54" width="536" height="252" rx="18" fill="#ffffff" filter="url(#shadow)"/>
   <rect x="52" y="54" width="536" height="58" rx="18" fill="#7c3aed"/>
   <text x="84" y="91" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">Autoencoder Latent Space</text>
-  <text x="84" y="136" font-family="Inter, Arial, sans-serif" font-size="13" fill="#334155">Explores TensorFlow/Keras latent projections and reconstruction behavior.</text>
+  <text x="84" y="136" font-family="Inter, Arial, sans-serif" font-size="13" fill="#334155">Explores PyTorch latent projections and reconstruction behavior.</text>
   <g fill="none" stroke="#7c3aed" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".95">
     <circle cx="198" cy="224" r="54" opacity=".22"/><circle cx="344" cy="176" r="68" opacity=".22"/><circle cx="456" cy="246" r="44" opacity=".22"/><circle cx="230" cy="206" r="7"/><circle cx="344" cy="188" r="7"/><circle cx="440" cy="242" r="7"/>
   </g>

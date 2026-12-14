@@ -192,16 +192,6 @@ def test_lazy_import_helpers_and_normalize_data(monkeypatch) -> None:
     fake_barviz.Scrawler = type("Scrawler", (), {})
     fake_barviz.Attributes = type("Attributes", (), {})
 
-    fake_keras = ModuleType("keras")
-    fake_keras.__path__ = []  # type: ignore[attr-defined]
-    fake_keras.Sequential = type("Sequential", (), {})
-    fake_keras_callbacks = ModuleType("keras.callbacks")
-    fake_keras_callbacks.EarlyStopping = type("EarlyStopping", (), {})
-    fake_keras_layers = ModuleType("keras.layers")
-    fake_keras_layers.Dense = type("Dense", (), {})
-    fake_keras.callbacks = fake_keras_callbacks
-    fake_keras.layers = fake_keras_layers
-
     fake_sklearn = ModuleType("sklearn")
     fake_sklearn.__path__ = []  # type: ignore[attr-defined]
     fake_sklearn_model_selection = ModuleType("sklearn.model_selection")
@@ -222,9 +212,6 @@ def test_lazy_import_helpers_and_normalize_data(monkeypatch) -> None:
             "plotly": fake_plotly,
             "plotly.graph_objects": fake_graph_objects,
             "barviz": fake_barviz,
-            "keras": fake_keras,
-            "keras.callbacks": fake_keras_callbacks,
-            "keras.layers": fake_keras_layers,
             "sklearn": fake_sklearn,
             "sklearn.model_selection": fake_sklearn_model_selection,
             "sklearn.preprocessing": fake_sklearn_preprocessing,
@@ -237,11 +224,6 @@ def test_lazy_import_helpers_and_normalize_data(monkeypatch) -> None:
             fake_barviz.Collection,
             fake_barviz.Scrawler,
             fake_barviz.Attributes,
-        )
-        assert module.lazy_import_keras() == (
-            fake_keras.Sequential,
-            fake_keras_callbacks.EarlyStopping,
-            fake_keras_layers.Dense,
         )
         assert module.lazy_import_sklearn() == (
             fake_sklearn_model_selection.train_test_split,
@@ -296,43 +278,24 @@ def test_modified_simplex_and_scrawler_helpers(monkeypatch) -> None:
     assert charts[0][2] == "plotly"
 
 
-def test_build_ae_builds_expected_dense_stack(monkeypatch) -> None:
+@pytest.mark.parametrize("latent_dim", [2, 3])
+def test_build_ae_trains_pytorch_encoder_and_decoder(latent_dim) -> None:
+    torch = pytest.importorskip("torch")
     module = _load_module()
-    added_layers: list[dict[str, object]] = []
-    fit_calls: list[dict[str, object]] = []
-
-    class FakeSequential:
-        def __init__(self, layers=None):
-            self.layers = list(layers or [])
-
-        def add(self, layer):
-            added_layers.append(layer)
-            self.layers.append(layer)
-
-        def compile(self, optimizer=None, loss=None):
-            self.optimizer = optimizer
-            self.loss = loss
-
-        def fit(self, data, targets, **kwargs):
-            fit_calls.append({"shape": data.shape, "kwargs": kwargs})
-
-    def fake_dense(units, input_dim=None, activation=None):
-        return {"units": units, "input_dim": input_dim, "activation": activation}
-
-    def fake_early_stopping(metric, **kwargs):
-        return {"metric": metric, **kwargs}
-
-    monkeypatch.setattr(module, "lazy_import_keras", lambda: (FakeSequential, fake_early_stopping, fake_dense))
-
-    data = np.ones((8, 4))
-    model = module.build_AE(data, ndim=4, ndim_inter=3, ndim_middle=3)
-
-    assert isinstance(model, FakeSequential)
-    assert len(added_layers) == 6
-    assert added_layers[0] == {"units": 3, "input_dim": 4, "activation": "relu"}
-    assert added_layers[-1] == {"units": 4, "input_dim": None, "activation": "sigmoid"}
-    assert fit_calls[0]["shape"] == (8, 4)
-    assert fit_calls[0]["kwargs"]["validation_split"] == 0.2
+    data = np.random.default_rng(42).normal(size=(32, 5))
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(42)
+        model = module.build_AE(data, ndim=5, ndim_inter=4, ndim_middle=latent_dim)
+    assert not model.training
+    assert all(parameter.grad is not None for parameter in model.parameters())
+    projection = module._latent_projection(model, data)
+    assert projection.shape == (32, latent_dim)
+    assert np.isfinite(projection).all()
+    with torch.inference_mode():
+        reconstructed = model(torch.tensor(data, dtype=torch.float32))
+        torch.testing.assert_close(reconstructed, model[1](torch.from_numpy(projection)))
+    assert reconstructed.shape == data.shape
+    assert torch.all((reconstructed >= 0) & (reconstructed <= 1))
 
 
 def test_bary_visualisation_supports_color_and_plain_modes(monkeypatch) -> None:
@@ -459,16 +422,10 @@ def test_page_runs_autoencoder_flow_and_persists_settings(monkeypatch, tmp_path:
     )
     calls: dict[str, object] = {}
 
-    class FakeSequential:
-        def __init__(self, layers=None):
-            self.layers = list(layers or [])
-
-        def predict(self, values, verbose=0):
-            return np.column_stack((values[:, 0], values[:, 1]))
+    monkeypatch.setattr(module, "_latent_projection", lambda model, values: values[:, :2])
 
     monkeypatch.setattr(module, "sidebar_views", lambda: None)
     monkeypatch.setattr(module, "load_df", lambda *args, **kwargs: data.copy())
-    monkeypatch.setattr(module, "lazy_import_keras", lambda: (FakeSequential, object, object))
     monkeypatch.setattr(
         module,
         "lazy_import_sklearn",
@@ -481,7 +438,7 @@ def test_page_runs_autoencoder_flow_and_persists_settings(monkeypatch, tmp_path:
     monkeypatch.setattr(
         module,
         "build_AE",
-        lambda X_train, ndim, ndim_inter, ndim_middle: SimpleNamespace(layers=["enc1", "enc2", "latent", "dec1", "dec2"]),
+        lambda X_train, ndim, ndim_inter, ndim_middle: object(),
     )
     monkeypatch.setattr(
         module,
@@ -550,12 +507,7 @@ def test_page_persistence_tolerates_invalid_settings_and_write_failures(monkeypa
         }
     )
 
-    class FakeSequential:
-        def __init__(self, layers=None):
-            self.layers = list(layers or [])
-
-        def predict(self, values, verbose=0):
-            return np.column_stack((values[:, 0], values[:, 1]))
+    monkeypatch.setattr(module, "_latent_projection", lambda model, values: values[:, :2])
 
     class _ColumnContext:
         def __enter__(self):
@@ -566,7 +518,6 @@ def test_page_persistence_tolerates_invalid_settings_and_write_failures(monkeypa
 
     monkeypatch.setattr(module, "sidebar_views", lambda: None)
     monkeypatch.setattr(module, "load_df", lambda *args, **kwargs: data.copy())
-    monkeypatch.setattr(module, "lazy_import_keras", lambda: (FakeSequential, object, object))
     monkeypatch.setattr(
         module,
         "lazy_import_sklearn",
@@ -579,7 +530,7 @@ def test_page_persistence_tolerates_invalid_settings_and_write_failures(monkeypa
     monkeypatch.setattr(
         module,
         "build_AE",
-        lambda X_train, ndim, ndim_inter, ndim_middle: SimpleNamespace(layers=["enc1", "enc2", "latent", "dec1", "dec2"]),
+        lambda X_train, ndim, ndim_inter, ndim_middle: object(),
     )
     monkeypatch.setattr(module, "__bary_visualisation", lambda *args, **kwargs: None)
     monkeypatch.setattr(
@@ -648,7 +599,6 @@ def test_page_loads_legacy_view_autoencoder_latentspace_settings(monkeypatch, tm
 
     monkeypatch.setattr(module, "sidebar_views", lambda: None)
     monkeypatch.setattr(module, "load_df", fake_load_df)
-    monkeypatch.setattr(module, "lazy_import_keras", lambda: (object, object, object))
     monkeypatch.setattr(module, "lazy_import_sklearn", lambda: (object, object))
     monkeypatch.setattr(
         module,
@@ -715,7 +665,6 @@ def test_page_does_not_train_until_user_clicks_train(monkeypatch, tmp_path: Path
 
     monkeypatch.setattr(module, "sidebar_views", lambda: None)
     monkeypatch.setattr(module, "load_df", lambda *args, **kwargs: data.copy())
-    monkeypatch.setattr(module, "lazy_import_keras", lambda: (object, object, object))
     monkeypatch.setattr(
         module,
         "lazy_import_sklearn",
@@ -728,7 +677,7 @@ def test_page_does_not_train_until_user_clicks_train(monkeypatch, tmp_path: Path
     monkeypatch.setattr(
         module,
         "build_AE",
-        lambda *args, **kwargs: trained.append(True) or SimpleNamespace(layers=["a", "b", "c", "d", "e"]),
+        lambda *args, **kwargs: trained.append(True) or object(),
     )
     monkeypatch.setattr(module, "__bary_visualisation", lambda *args, **kwargs: None)
     monkeypatch.setattr(

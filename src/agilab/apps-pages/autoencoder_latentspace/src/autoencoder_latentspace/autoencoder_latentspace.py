@@ -103,21 +103,6 @@ def lazy_import_barviz():
     return Simplex, Collection, Scrawler, Attributes
 
 
-# Function to lazily import keras
-def lazy_import_keras():
-    """
-    Lazy import keras modules and classes.
-
-    Returns:
-        tuple: A tuple containing the lazily imported modules and classes from Keras.
-    """    
-    importlib.import_module('keras')
-    from keras import Sequential
-    from keras.callbacks import EarlyStopping
-    from keras.layers import Dense
-    return Sequential, EarlyStopping, Dense
-
-
 # Function to lazily import sklearn
 def lazy_import_sklearn():
     """
@@ -278,40 +263,57 @@ class ModifiedSimplex(Simplex):
 
 @st.cache_resource
 def build_AE(data, ndim, ndim_inter, ndim_middle):
-    """
+    """Train a symmetric PyTorch autoencoder and restore the best validation weights."""
+    from copy import deepcopy
 
-    Args:
-      data:
-      ndim:
-      ndim_inter:
-      ndim_middle:
+    import torch
+    from torch import nn
 
-    Returns:
+    samples = torch.as_tensor(data, dtype=torch.float32)
+    split = int(len(samples) * 0.8)
+    if not split or not ndim:
+        raise ValueError("Training requires at least two rows and one numeric column.")
+    train, validation = samples[:split], samples[split:]
 
-    """
-    Sequential, EarlyStopping, Dense = lazy_import_keras()
-    aek = Sequential()
-    es = EarlyStopping(
-        "val_loss", min_delta=1e-10, patience=100, verbose=1, restore_best_weights=True
-    )
-    nlayers_inter = ceil(ndim_middle / 2)
-    for _ in range(nlayers_inter):
-        aek.add(Dense(ndim_inter, input_dim=ndim, activation="relu"))
-    aek.add(Dense(ndim_middle, activation="relu"))
-    for _ in range(nlayers_inter):
-        aek.add(Dense(ndim_inter, activation="relu"))
-    aek.add(Dense(ndim, activation="sigmoid"))
-    aek.compile(optimizer="nadam", loss="mse")
-    aek.fit(
-        data,
-        data,
-        batch_size=10,
-        epochs=30,
-        verbose=0,
-        callbacks=[es],
-        validation_split=0.2,
-    )
-    return aek
+    def stack(widths, output_activation):
+        layers = []
+        for source, target in zip(widths, widths[1:]):
+            layers.extend((nn.Linear(source, target), nn.ReLU()))
+        layers[-1] = output_activation
+        return nn.Sequential(*layers)
+
+    widths = [ndim, *([ndim_inter] * ceil(ndim_middle / 2)), ndim_middle]
+    model = nn.Sequential(stack(widths, nn.ReLU()), stack(widths[::-1], nn.Sigmoid()))
+    optimizer = torch.optim.NAdam(model.parameters(), lr=0.001)
+    loss = nn.MSELoss()
+    best_loss = float("inf")
+    best_state = None
+    for _ in range(30):
+        model.train()
+        for indices in torch.randperm(len(train)).split(10):
+            batch = train[indices]
+            optimizer.zero_grad()
+            loss(model(batch), batch).backward()
+            optimizer.step()
+        model.eval()
+        with torch.no_grad():
+            validation_loss = loss(model(validation), validation).item()
+        if validation_loss < best_loss - 1e-10:
+            best_loss = validation_loss
+            best_state = deepcopy(model.state_dict())
+
+    if best_state is None:
+        raise ValueError("Autoencoder training failed. Check the data for non-finite values.")
+    model.load_state_dict(best_state)
+    return model
+
+
+def _latent_projection(model, data):
+    """Run only the trained encoder, preserving the original row order."""
+    import torch
+
+    with torch.inference_mode():
+        return model[0](torch.as_tensor(data, dtype=torch.float32)).numpy()
 
 
 def __normalize_data(data):
@@ -542,7 +544,6 @@ def page(env):
             isinstance(st.session_state.data, pd.DataFrame)
             and not st.session_state.data.empty
     ):
-        Sequential, EarlyStopping, Dense = lazy_import_keras()
         train_test_split, StandardScaler = lazy_import_sklearn()
         nrows = st.session_state.data.shape[0]
         row_limit_key = _ae_key("row_limit")
@@ -603,7 +604,7 @@ def page(env):
                 options=["png", "jpeg", "svg", "webp"],
                 key=format_key,
             )
-        # Training is heavy (Keras fit in the render thread), so it only runs
+        # Training is heavy (PyTorch optimization in the render thread), so it only runs
         # on an explicit user action; cached results keep rendering afterwards.
         train_signature = (
             f"{st.session_state.get('df_file', '')}|{lines}|{ndim}|{ndim_inter}|"
@@ -627,9 +628,7 @@ def page(env):
             )
             with st.spinner("Training autoencoder..."):
                 aek = build_AE(X_train, ndim, ndim_inter, ndim_middle)
-            aeke = Sequential(aek.layers[: -(ceil(ndim_middle / 2) + 1)])
-            X_train_reduit_keras = aeke.predict(X_train, verbose=0)
-            lr_df = pd.DataFrame(data=X_train_reduit_keras)
+            lr_df = pd.DataFrame(_latent_projection(aek, X_train))
             __bary_visualisation(
                 lr_df,
                 X,
