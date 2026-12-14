@@ -30,7 +30,7 @@ def finished_plugin():
     plugin.collected_by_file = Counter({name: 1 for name in qualification.TEST_PATHS})
     plugin.counts = Counter(passed=plugin.collected)
     plugin.collection_sdk = {"agi_env": {"module_file": "source"}}
-    plugin.session_finish = {"dependencies": {"polars": {"version": "2.0.0"}}}
+    plugin.session_finish = {"dependencies": {"polars": {"version": "2.2.0"}}}
     return plugin
 
 
@@ -99,7 +99,7 @@ def test_actual_module_and_distribution_versions_must_match(
         qualification.importlib,
         "import_module",
         lambda name: SimpleNamespace(
-            __version__="1.44.2" if changed_version == "module" else "2.0.0",
+            __version__="1.44.2" if changed_version == "module" else "2.2.0",
             __file__=str(installed_file),
         ),
     )
@@ -107,7 +107,7 @@ def test_actual_module_and_distribution_versions_must_match(
         qualification.importlib.metadata,
         "distribution",
         lambda name: SimpleNamespace(
-            version="1.44.2" if changed_version == "distribution" else "2.0.0",
+            version="1.44.2" if changed_version == "distribution" else "2.2.0",
             locate_file=lambda path: tmp_path / path,
         ),
     )
@@ -123,14 +123,14 @@ def test_dependency_loaded_from_other_environment_is_rejected(monkeypatch, tmp_p
         qualification.importlib,
         "import_module",
         lambda name: SimpleNamespace(
-            __version__="2.0.0", __file__=str(tmp_path / "other.py")
+            __version__="2.2.0", __file__=str(tmp_path / "other.py")
         ),
     )
     monkeypatch.setattr(
         qualification.importlib.metadata,
         "distribution",
         lambda name: SimpleNamespace(
-            version="2.0.0", locate_file=lambda path: tmp_path / "expected" / path
+            version="2.2.0", locate_file=lambda path: tmp_path / "expected" / path
         ),
     )
     with pytest.raises(
@@ -230,7 +230,7 @@ def test_helper_writes_evidence_and_preserves_failures(
         calls += 1
         if outcome == "version_drift" and calls > 1:
             raise qualification.QualificationError("polars_version_mismatch")
-        return {"polars": {"version": "2.0.0"}, "pydantic": {"version": "2.14.0"}}
+        return {"polars": {"version": "2.2.0"}, "pydantic": {"version": "2.14.0"}}
 
     def fake_pytest(args, plugins):
         plugin = plugins[0]
@@ -299,7 +299,7 @@ def test_workflow_runs_all_six_cells_without_credentials_or_weak_dependency_reso
     assert checkout["with"]["persist-credentials"] is False
     execution = next(step for step in job["steps"] if "run" in step)
     assert "--isolated --no-project" in execution["run"]
-    assert "--with polars==2.0.0 --with pydantic==2.14.0" in execution["run"]
+    assert "--with polars==2.2.0 --with pydantic==2.14.0" in execution["run"]
     assert "--with-editable ./src/agilab/lib/agi-web" in execution["run"]
     assert execution["env"]["QUALIFICATION_SOURCE_SHA"] == "${{ github.sha }}"
     upload = job["steps"][-1]
@@ -378,7 +378,7 @@ helper.source_head = lambda *args: "a" * 40
 helper.source_hashes = lambda *args: {"fixture.py": "fixture"}
 helper.sdk_attestation = lambda *args: {"fixture": {"module_file": "fixture.py"}}
 helper.dependency_attestation = lambda: {
-    "polars": {"version": "2.0.0"}, "pydantic": {"version": "2.14.0"}
+    "polars": {"version": "2.2.0"}, "pydantic": {"version": "2.14.0"}
 }
 raise SystemExit(helper.run_qualification(
     Path(sys.argv[2]), Path(sys.argv[3]), "a" * 40,

@@ -2422,7 +2422,7 @@ def test_local_qualification_profiles_are_explicit_and_portable_defaults_do_not_
     polars = profiles["polars-2-runtime"][0]
     assert "tools/testing/agilab_polars_2_runtime_qualification.py" in polars.argv
     assert _option_values(polars.argv, "--python") == [sys.executable]
-    assert _has_with_dependency(polars.argv, "polars==2.0.0")
+    assert _has_with_dependency(polars.argv, "polars==2.2.0")
     assert _has_with_dependency(polars.argv, "pydantic==2.14.0")
     assert _has_with_dependency(polars.argv, "pytest==9.1.1")
     assert len(_option_values(polars.argv, "--with-editable")) == 5
