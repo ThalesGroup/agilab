@@ -13,81 +13,11 @@ import pytest
 
 MODULE_PATH = Path("src/agilab/apps-pages/view_barycentric/src/view_barycentric/view_barycentric.py")
 FAKE_DEP_MODULES = (
-    "barviz",
     "scipy",
     "scipy.signal",
     "sklearn",
     "sklearn.preprocessing",
 )
-
-BARVIZ_STUB = """
-from types import SimpleNamespace
-
-
-class Attributes:
-    def __init__(self, attrs=None, defaults=None):
-        attrs = attrs or {}
-        self.renderer = attrs.get("renderer", "streamlit")
-        self.width = attrs.get("width", 640)
-        self.height = attrs.get("height", 480)
-        self.save_scale = attrs.get("save_scale", 1)
-        self.markers_colormap = attrs.get("markers_colormap", {"cmax": None})
-        self.lines_colormap = attrs.get("lines_colormap", {"cmax": None})
-        self.lines_visible = attrs.get("lines_visible", True)
-        self.markers_size = attrs.get("markers_size", None)
-        self.markers_opacity = attrs.get("markers_opacity", None)
-        self.markers_border_width = attrs.get("markers_border_width", None)
-        self.text_size = attrs.get("text_size", None)
-
-
-class _SimplexBase:
-    def __init__(self, points=None, name="unknown", colors=None, labels=None, attrs=None):
-        self.points = points
-        self.name = name
-        self.colors = colors or []
-        self.labels = labels or []
-        self.nbp = len(points) if points is not None else 0
-        self.attrs = Attributes(attrs or {}, {})
-
-    def get_skeleton(self):
-        return "skeleton"
-
-
-class Simplex(_SimplexBase):
-    version = "1.0"
-    _attributes_default = {}
-
-
-class Collection:
-    def __init__(self, points, labels, colors=None):
-        self.points = points
-        self.labels = labels
-        self.colors = colors
-        self.attrs = SimpleNamespace(
-            markers_colormap={},
-            markers_opacity=None,
-            markers_size=None,
-            markers_border_width=None,
-        )
-
-
-class Scrawler:
-    def __init__(self, simplex):
-        self.simplex = simplex
-
-    def _trace_collection(self, item):
-        return [item]
-
-    def _get_layout(self):
-        return {"title": "layout"}
-
-    def update_center(self, observed_point):
-        self.observed_point = observed_point
-
-    def plot_save(self, save_as):
-        self.saved_path = save_as
-"""
-
 
 class _State(dict):
     def __getattr__(self, item):
@@ -117,8 +47,6 @@ def _load_module():
     # their global module state is initialized against the real environment.
     from agi_web import python_ui as streamlit  # noqa: F401
 
-    fake_barviz = ModuleType("barviz")
-    exec(BARVIZ_STUB, fake_barviz.__dict__)
 
     fake_sklearn = ModuleType("sklearn")
     fake_preprocessing = ModuleType("sklearn.preprocessing")
@@ -140,7 +68,6 @@ def _load_module():
     with patch.dict(
         sys.modules,
         {
-            "barviz": fake_barviz,
             "sklearn": fake_sklearn,
             "sklearn.preprocessing": fake_preprocessing,
             "scipy": fake_scipy,
@@ -157,7 +84,6 @@ def _seed_fake_page_deps(monkeypatch, tmp_path: Path) -> None:
     scipy_pkg = fake_root / "scipy"
     sklearn_pkg.mkdir(parents=True, exist_ok=True)
     scipy_pkg.mkdir(parents=True, exist_ok=True)
-    (fake_root / "barviz.py").write_text(BARVIZ_STUB, encoding="utf-8")
     (sklearn_pkg / "__init__.py").write_text("", encoding="utf-8")
     (sklearn_pkg / "preprocessing.py").write_text(
         "class StandardScaler:\n"
@@ -225,98 +151,35 @@ def test_normalize_data_fills_missing_values() -> None:
     assert normalized.equals(pd.DataFrame({"x": [1.0, 0.0], "y": [2.0, 4.0]}))
 
 
-def test_modified_simplex_creates_expected_points() -> None:
-    module = _load_module()
-    simplex = module.ModifiedSimplex.__new__(module.ModifiedSimplex)
+def test_projection_geometry_and_export():
+    from agi_pages.barycentric import plot_projection, simplex_vertices
 
-    points = simplex._ModifiedSimplex__create_simplex_points(4)
-
+    points = simplex_vertices(4)
     assert points.shape == (4, 3)
-    assert np.isclose(points[0][1], 1.0)
-    assert np.isclose(points[-1][1], -1.0)
-
-
-def test_modified_simplex_initializes_defaults_with_stubbed_barviz() -> None:
-    module = _load_module()
-
-    simplex = module.ModifiedSimplex(n_points=4, name="demo")
-
-    assert simplex.points.shape == (4, 3)
-    assert simplex.labels == ["P0", "P1", "P2", "P3"]
-    assert simplex.colors == [0, 1, 2, 3]
-    assert simplex.attrs.markers_colormap["cmax"] == 3
-    assert simplex.attrs.lines_colormap["cmax"] == 3
-
-
-def test_modified_scrawler_plot_updates_center_and_saves(monkeypatch) -> None:
-    module = _load_module()
-    charts: list[tuple[object, dict, str]] = []
-    saved: list[str] = []
-    centers: list[tuple[int, int, int]] = []
-
-    scrawler = module.ModifiedScrawler.__new__(module.ModifiedScrawler)
-    simplex = module.Simplex(
-        points=np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]),
-        name="demo",
-        attrs={"renderer": "plotly"},
-    )
-    scrawler.simplex = simplex
-
-    monkeypatch.setattr(
-        scrawler,
-        "_trace_collection",
-        lambda item: [module.go.Scatter(x=[0], y=[0], name=str(item))],
-    )
-    monkeypatch.setattr(scrawler, "_get_layout", lambda: {"title": "demo"})
-    monkeypatch.setattr(scrawler, "plot_save", lambda save_as: saved.append(save_as))
-    monkeypatch.setattr(scrawler, "update_center", lambda observed_point: centers.append(observed_point))
-    monkeypatch.setattr(
-        module,
-        "st",
-        SimpleNamespace(plotly_chart=lambda fig, config=None, renderer=None: charts.append((fig, config, renderer))),
-    )
-
-    scrawler.plot("payload", save_as="figure.svg", observed_point=(1, 2, 3), format="svg")
-
-    assert centers == [(1, 2, 3)]
-    assert saved == ["figure.svg"]
-    assert charts[0][1]["toImageButtonOptions"]["format"] == "svg"
-    assert charts[0][2] == "plotly"
-    assert scrawler.fig.data
+    np.testing.assert_allclose(np.linalg.norm(points, axis=1), 1)
+    assert points[0, 1] == 1 and points[-1, 1] == -1
+    charts = []
+    ui = SimpleNamespace(plotly_chart=lambda fig, config: charts.append((fig, config)))
+    weights = pd.DataFrame([[1, 0, 0, 0], [.25] * 4], columns=list("abcd"))
+    plot_projection(ui, weights, ["first", "mean"], None, "demo", "svg")
+    fig, config = charts[0]
+    assert list(fig.data[0].text) == list("abcd")
+    scatter = fig.data[1]
+    assert list(scatter.text) == ["first", "mean"]
+    np.testing.assert_allclose(np.column_stack((scatter.x, scatter.y, scatter.z)),
+                               [points[0], points.mean(axis=0)], atol=1e-14)
+    assert config["toImageButtonOptions"]["format"] == "svg"
+    assert config["toImageButtonOptions"]["filename"] == "demo"
 
 
 def test_bary_visualisation_supports_colored_and_plain_modes(monkeypatch) -> None:
     module = _load_module()
 
-    class FakeCollection:
-        def __init__(self, points, labels, colors=None):
-            self.points = points
-            self.labels = labels
-            self.colors = colors
-            self.attrs = SimpleNamespace(
-                markers_colormap={},
-                markers_opacity=None,
-                markers_size=None,
-                markers_border_width=None,
-            )
+    plotted = {}
 
-    plotted: dict[str, object] = {}
-
-    class FakeSimplex:
-        def __init__(self, n_points, name, labels):
-            self.attrs = SimpleNamespace(
-                lines_visible=True,
-                markers_size=None,
-                markers_colormap={},
-                width=None,
-                height=None,
-                text_size=None,
-            )
-            self.labels = labels
-
-        def plot(self, collection, format="png"):
-            plotted["collection"] = collection
-            plotted["format"] = format
+    def capture(fig, config):
+        plotted["format"] = config["toImageButtonOptions"]["format"]
+        plotted["marker"] = fig.data[1].marker
 
     writes: list[object] = []
     headers: list[str] = []
@@ -329,14 +192,13 @@ def test_bary_visualisation_supports_colored_and_plain_modes(monkeypatch) -> Non
             }
         )
     )
-    monkeypatch.setattr(module, "Collection", FakeCollection)
-    monkeypatch.setattr(module, "ModifiedSimplex", FakeSimplex)
     monkeypatch.setattr(
         module,
         "st",
         SimpleNamespace(
             session_state=state,
             header=headers.append,
+            plotly_chart=capture,
             write=lambda value: writes.append(value),
             selectbox=lambda label, label_visibility=None, options=None, **kwargs: options[0],
         ),
@@ -354,7 +216,7 @@ def test_bary_visualisation_supports_colored_and_plain_modes(monkeypatch) -> Non
 
     assert headers == ["slot per value"]
     assert plotted["format"] == "png"
-    assert plotted["collection"].attrs.markers_colormap["colorscale"] == "Blues"
+    assert list(plotted["marker"].color) == [10, 20]
     assert isinstance(writes[0], pd.DataFrame)
     assert isinstance(writes[-1], pd.DataFrame)
 
@@ -365,6 +227,7 @@ def test_bary_visualisation_supports_colored_and_plain_modes(monkeypatch) -> Non
         SimpleNamespace(
             session_state=state,
             header=headers.append,
+            plotly_chart=capture,
             write=lambda value: writes.append(value),
             selectbox=lambda label, label_visibility=None, options=None, **kwargs: options[1],
         ),
@@ -380,39 +243,13 @@ def test_bary_visualisation_supports_colored_and_plain_modes(monkeypatch) -> Non
     )
 
     assert plotted["format"] == "svg"
-    assert plotted["collection"].attrs.markers_colormap["colorscale"] == ["blue", "blue"]
+    assert plotted["marker"].color == "blue"
     barycentric_table = writes[-1]
     assert np.allclose(barycentric_table.sum(axis=1).to_numpy(), np.ones(len(barycentric_table)))
 
 
 def test_bary_visualisation_handles_categorical_colors_and_jump(monkeypatch) -> None:
     module = _load_module()
-
-    class FakeCollection:
-        def __init__(self, points, labels, colors=None):
-            self.points = points
-            self.labels = labels
-            self.colors = colors
-            self.attrs = SimpleNamespace(
-                markers_colormap={},
-                markers_opacity=None,
-                markers_size=None,
-                markers_border_width=None,
-            )
-
-    class FakeSimplex:
-        def __init__(self, n_points, name, labels):
-            self.attrs = SimpleNamespace(
-                lines_visible=True,
-                markers_size=None,
-                markers_colormap={},
-                width=None,
-                height=None,
-                text_size=None,
-            )
-
-        def plot(self, *args, **kwargs):
-            return None
 
     class _Jump(RuntimeError):
         pass
@@ -427,8 +264,6 @@ def test_bary_visualisation_handles_categorical_colors_and_jump(monkeypatch) -> 
         )
     )
 
-    monkeypatch.setattr(module, "Collection", FakeCollection)
-    monkeypatch.setattr(module, "ModifiedSimplex", FakeSimplex)
     monkeypatch.setattr(module, "JumpToMain", lambda exc: (_ for _ in ()).throw(_Jump(str(exc))))
 
     def fail_write(_value):
@@ -441,6 +276,7 @@ def test_bary_visualisation_handles_categorical_colors_and_jump(monkeypatch) -> 
             session_state=session_state,
             header=lambda *_args, **_kwargs: None,
             write=fail_write,
+            plotly_chart=lambda fig, config: None,
             selectbox=lambda label, label_visibility=None, options=None, **kwargs: options[0],
         ),
     )
@@ -831,6 +667,10 @@ def test_view_barycentric_repo_path_and_visible_file_helpers(monkeypatch, tmp_pa
     module_path = app_root / "view_barycentric.py"
     module_path.write_text("# stub\n", encoding="utf-8")
 
+    # ensure_repo_on_path also extends the imported package's search path.
+    package = sys.modules.get("agilab")
+    if package is not None and hasattr(package, "__path__"):
+        monkeypatch.setattr(package, "__path__", list(package.__path__))
     monkeypatch.setattr(module, "__file__", str(module_path))
     monkeypatch.setattr(module.sys, "path", [])
     module.ensure_repo_on_path(module.__file__)
@@ -1068,19 +908,3 @@ def test_barycentric_choice_repair_preserves_valid_selection(monkeypatch, option
     monkeypatch.setattr(module, "st", SimpleNamespace(session_state=state))
     assert module._ensure_choice_state("selected", options, default) == expected
     assert state["selected"] == (current if not options else expected)
-
-
-def test_modified_simplex_preserves_explicit_points_labels_colors_and_color_limits():
-    module = _load_module()
-    points = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
-    labels = ["first", "second", "third"]
-    colors = [7, 8, 9]
-    simplex = module.ModifiedSimplex(
-        points=points, name="custom", labels=labels, colors=colors,
-        attrs={"markers_colormap": {"cmax": 40}, "lines_colormap": {"cmax": 50}},
-    )
-    np.testing.assert_array_equal(simplex.points, points)
-    assert simplex.labels == labels
-    assert simplex.colors == colors
-    assert simplex.attrs.markers_colormap["cmax"] == 40
-    assert simplex.attrs.lines_colormap["cmax"] == 50

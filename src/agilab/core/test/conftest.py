@@ -99,7 +99,7 @@ def isolate_core_test_environment(tmp_path_factory, monkeypatch):
 
 @pytest.fixture
 def pandas_parquet_io_stub(monkeypatch):
-    """Exercise parquet dispatch without requiring pyarrow/fastparquet."""
+    """Exercise parquet dispatch without requiring pyarrow."""
     import pandas as pd
 
     def _to_parquet_stub(self, path, *_args, **_kwargs):

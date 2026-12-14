@@ -12,14 +12,13 @@
 # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 import sys
-import importlib
 import logging
-from math import sqrt, cos, sin, ceil, pi
+from math import ceil
 import numpy as np
 from pathlib import Path
 from agi_web import python_ui as st
 import pandas as pd
-from barviz import Simplex, Collection, Scrawler, Attributes # CAUTION: Place it at the first line to avoid other pagelib import instabilities
+from agi_pages.barycentric import plot_projection
 from agi_pages.runtime import ensure_repo_on_path, resolve_active_app_path
 
 ensure_repo_on_path(__file__)
@@ -74,35 +73,6 @@ def _ae_key(name: str) -> str:
 configure_streamlit_page(st, title="Dimension Reduction")
 render_streamlit_page_header(st, title=":chart_with_downwards_trend: Dimension Reduction", show_logo=False)
 
-# Function to lazily import plotly
-def lazy_import_plotly():
-    """
-    Lazy import Plotly graph objects.
-
-    Returns:
-        module: Plotly Graph Objects module.
-
-    Note:
-        This function lazily imports the Plotly graph objects module.
-    """    
-    importlib.import_module('plotly.graph_objects')
-    import plotly.graph_objects as go
-    return go
-
-
-# Function to lazily import barviz
-def lazy_import_barviz():
-    """
-    Lazy import necessary modules for barviz visualization.
-
-    Returns:
-        tuple: A tuple containing Simplex, Collection, Scrawler, and Attributes classes from the barviz module.
-    """    
-    importlib.import_module('barviz')
-    from barviz import Simplex, Collection, Scrawler, Attributes
-    return Simplex, Collection, Scrawler, Attributes
-
-
 # Function to lazily import sklearn
 def lazy_import_sklearn():
     """
@@ -114,151 +84,6 @@ def lazy_import_sklearn():
     from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import StandardScaler
     return train_test_split, StandardScaler
-
-
-class ModifiedScrawler(Scrawler):
-    """
-    A class representing a modified scrawler, extending the Scrawler class.
-
-    Attributes:
-
-        Inherits attributes from the Scrawler class.
-    
-    Methods:
-    
-        plot(*stuffs, save_as=None, observed_point=None, format='png'): Plots the data, allowing for additional visualizations to be added.
-    
-            Args:
-                *stuffs: Additional data to be plotted.
-                save_as (str): The filename to save the plot as. Default is None.
-                observed_point: The observed point to update the center of the plot to. Default is None.
-                format (str): The file format for the plot. Default is 'png'.
-            
-            Returns:
-                None
-    """    
-    """ """
-
-    def plot(self, *stuffs, save_as=None, observed_point=None, format="png"):
-        """
-
-        Args:
-          *stuffs:
-          save_as: (Default value = None)
-          observed_point: (Default value = None)
-          format: (Default value = 'png')
-
-        Returns:
-
-        """
-        # Simplex, Collection, Scrawler, Attributes = lazy_import_barviz()
-        attrs = self.simplex.attrs
-        renderer = attrs.renderer
-        skeleton = self.simplex.get_skeleton()
-        traces = self._trace_collection(skeleton)
-        config = {
-            "toImageButtonOptions": {
-                "format": format,
-                "filename": self.simplex.name,
-                "width": attrs.width,
-                "height": attrs.height,
-                "scale": attrs.save_scale,
-            }
-        }
-        if stuffs is not None:
-            for c in stuffs:
-                traces.extend(self._trace_collection(c))
-        go = lazy_import_plotly()
-        fig = go.Figure(data=[*traces])
-        if observed_point is not None:
-            self.update_center(observed_point)
-        fig.update_layout(self._get_layout())
-        st.plotly_chart(fig, config=config, renderer=renderer)
-        self.fig = fig
-        self.plot_save(save_as)
-
-
-class ModifiedSimplex(Simplex):
-    """
-    A class representing a modified simplex.
-
-    Attributes:
-        points (list): List of points representing the simplex.
-        name (str): The name of the simplex.
-        colors (dict): Dictionary mapping colors to points.
-        labels (list): List of labels for the points.
-        attrs (dict): Dictionary of attributes for the simplex.
-        n_points (int): The number of points in the simplex.
-    """    
-    """ """
-
-    def __init__(
-            self,
-            points=[],
-            name="unknown",
-            colors=None,
-            labels=None,
-            attrs={},
-            n_points=None,
-    ):
-        """
-        Initialize a Simplex object.
-
-        Args:
-            points (list, optional): A list of points defining the simplex. If not provided, points will be generated based on n_points.
-            name (str, optional): The name of the simplex.
-            colors (None or list, optional): The colors of the simplex points.
-            labels (None or list, optional): The labels for the simplex points.
-            attrs (dict, optional): Additional attributes for the simplex.
-            n_points (int, optional): The number of points to generate if points are not provided.
-
-        Attributes:
-            version (str): The version of the Simplex object.
-            _attrs (Attributes): The attributes of the Simplex object.
-            scrawler (ModifiedScrawler): The scrawler object associated with the Simplex.
-            labels (list): The labels of the simplex points.
-            colors (list): The colors of the simplex points.
-
-        Raises:
-            None
-        """        
-        if not points:
-            if n_points is not None:
-                points = self.__create_simplex_points(n_points)
-        super(Simplex, self).__init__(points, name, colors, labels, attrs)
-        self.version = Simplex.version
-        self._attrs = Attributes(attrs, Simplex._attributes_default)
-        self.scrawler = ModifiedScrawler(self)
-        if labels is None:
-            self.labels = [f"P{i}" for i in range(self.nbp)]
-        if colors is None:
-            self.colors = [i for i in range(self.nbp)]
-        if self.attrs.markers_colormap["cmax"] is None:
-            self.attrs.markers_colormap["cmax"] = self.nbp - 1
-        if self.attrs.lines_colormap["cmax"] is None:
-            self.attrs.lines_colormap["cmax"] = self.nbp - 1
-
-    def __create_simplex_points(self, n):
-        """
-        Create points for a simplex in n dimensions.
-
-        Args:
-            self: The object instance.
-            n (int): The number of dimensions for the simplex.
-
-        Returns:
-            numpy array: An array of points representing the simplex in n dimensions.
-        """        
-        points = []
-        phi = pi * (3.0 - sqrt(5.0))
-        for i in range(n):
-            y = 1 - (i / float(n - 1)) * 2
-            radius = sqrt(1 - y * y)
-            theta = phi * i
-            x = cos(theta) * radius
-            z = sin(theta) * radius
-            points.append((x, y, z))
-        return np.array(points)
 
 
 @st.cache_resource
@@ -362,29 +187,12 @@ def __bary_visualisation(
     barycentric_data = np.exp(numpy_array) / np.sum(
         np.exp(numpy_array), axis=1, keepdims=True
     )
-    barycentric_data = pd.DataFrame(barycentric_data)
+    barycentric_data = pd.DataFrame(barycentric_data, columns=df.columns)
     if color_data is not None:
         labels = [
             f"Index: {index} | {selected_color}: {color_data.iloc[index]}"
             for index, row in df.iterrows()
         ]
-        if pd.api.types.is_bool_dtype(color_data.dtype) or not pd.api.types.is_numeric_dtype(
-            color_data.dtype
-        ):
-            codes, _ = pd.factorize(color_data, use_na_sentinel=False)
-            color_array = pd.Series(codes, index=color_data.index)
-            colorscale = "Jet"
-        else:
-            color_array = color_data
-            colorscale = "Blues"
-        cmin = np.min(color_array)
-        cmax = np.max(color_array)
-        c = Collection(points=barycentric_data, labels=labels, colors=color_array)
-        c.attrs.markers_colormap = {
-            "colorscale": colorscale,
-            "cmin": cmin,
-            "cmax": cmax,
-        }
     else:
         labels = [
             (
@@ -392,25 +200,7 @@ def __bary_visualisation(
             )
             for index, row in df.iterrows()
         ]
-        c = Collection(points=barycentric_data, labels=labels)
-        c.attrs.markers_colormap = {
-            "colorscale": ["blue", "blue"],
-            "cmin": 0,
-            "cmax": 1,
-        }
-    c.attrs.markers_opacity = 1
-    c.attrs.markers_size = 3
-    c.attrs.markers_border_width = 0
-    s = ModifiedSimplex(
-        n_points=df.shape[1], name=selected_name, labels=df.columns.tolist()
-    )
-    s.attrs.lines_visible = False
-    s.attrs.markers_size = 3
-    s.attrs.markers_colormap = {"colorscale": ["white", "white"], "cmin": 0, "cmax": 1}
-    s.attrs.width = 700
-    s.attrs.height = 700
-    s.attrs.text_size = 12
-    s.plot(c, format=selected_format)
+    plot_projection(st, barycentric_data, labels, color_data, selected_name, selected_format)
     row_index = st.selectbox("Choose a row:", df.index, key=_ae_key("row_index"))
     if color_data is not None:
         st.markdown(f"**{selected_color}:** {color_data.iloc[row_index]}")

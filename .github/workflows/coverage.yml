@@ -136,7 +136,7 @@ jobs:
             --with-editable ./src/agilab/core/agi-cluster \
             --with-editable ./src/agilab/core/agi-core \
             --with sqlalchemy \
-            --with fastparquet \
+            --with pyarrow \
             --with "pytest==9.1.1" \
             --with pytest-asyncio \
             --with coverage \
@@ -151,7 +151,7 @@ jobs:
             --with-editable ./src/agilab/core/agi-cluster \
             --with-editable ./src/agilab/core/agi-core \
             --with sqlalchemy \
-            --with fastparquet \
+            --with pyarrow \
             --with "pytest==9.1.1" \
             --with pytest-asyncio \
             --with coverage \
@@ -164,7 +164,7 @@ jobs:
             --with-editable ./src/agilab/core/agi-cluster \
             --with-editable ./src/agilab/core/agi-core \
             --with sqlalchemy \
-            --with fastparquet \
+            --with pyarrow \
             --with "pytest==9.1.1" \
             --with pytest-asyncio \
             --with coverage \

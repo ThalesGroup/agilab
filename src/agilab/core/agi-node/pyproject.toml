@@ -286,7 +286,7 @@ dev = [
     "pytest-local-badge",
     "pytest-cov",
     "pytest-asyncio",
-    "fastparquet",
+    "pyarrow",
     "agi-node",
 ]
 

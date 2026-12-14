@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-import requests
+import httpx
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:8000/v1/responses"
 DEFAULT_MODEL = "gpt-oss-120b"
@@ -124,7 +124,7 @@ def summarize_with_gpt_oss(prompt: str, *, endpoint: str, model: str) -> Dict[st
         "stream": False,
     }
     start = time.perf_counter()
-    response = requests.post(endpoint, json=payload, timeout=120)
+    response = httpx.post(endpoint, json=payload, timeout=120)
     latency = time.perf_counter() - start
     response.raise_for_status()
     data = response.json()
@@ -166,7 +166,7 @@ def main() -> None:
 
     try:
         result = summarize_with_gpt_oss(prompt, endpoint=args.endpoint, model=args.model)
-    except requests.exceptions.RequestException as exc:
+    except httpx.HTTPError as exc:
         raise SystemExit(f"Failed to contact GPT-OSS at {args.endpoint}: {exc}") from exc
     except json.JSONDecodeError as exc:  # pragma: no cover - defensive
         raise SystemExit(f"Invalid JSON body from GPT-OSS at {args.endpoint}: {exc}") from exc

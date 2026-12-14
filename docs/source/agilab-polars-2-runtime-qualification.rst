@@ -63,7 +63,7 @@ application's optional app packages, which can select a different Polars major.
      --with-editable ./src/agilab/lib/agi-web \
      --with polars==2.0.0 --with pydantic==2.14.0 \
      --with "pytest==9.1.1" --with "pytest-asyncio>=1.3,<2" \
-     --with sqlalchemy --with fastparquet \
+     --with sqlalchemy --with pyarrow \
      python tools/testing/agilab_polars_2_runtime_qualification.py \
      --source-sha "$(git rev-parse HEAD)" \
      --expected-python 3.13 --expected-platform Linux \

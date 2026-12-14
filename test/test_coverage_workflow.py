@@ -143,7 +143,7 @@ def test_agi_core_coverage_excludes_defensive_compat_shim_fallback() -> None:
 def test_agi_core_coverage_installs_parquet_engine() -> None:
     run_block = _agi_core_run_block()
 
-    assert run_block.count("--with fastparquet") == 3
+    assert run_block.count("--with pyarrow") == 3
 
 
 def test_agi_gui_coverage_lists_all_root_view_tests() -> None:

@@ -393,16 +393,26 @@ def test_orchestrate_page_raises_mixed_checkout_error(monkeypatch, tmp_path):
         _load_orchestrate_module_with_mixed_checkout(monkeypatch, stale_root)
 
 
+def test_profile_report_uses_current_provider_and_handles_missing_extra(monkeypatch):
+    module = _load_orchestrate_module()
+    messages = []
+    state = {"env": SimpleNamespace(python_version="3.14.6")}
+    monkeypatch.setattr(module, "st", SimpleNamespace(session_state=state, info=messages.append))
+    provider = SimpleNamespace(ProfileReport=lambda df, minimal: (df, minimal))
+    monkeypatch.setitem(sys.modules, "data_profiling", provider)
+    assert module.generate_profile_report("sample") == ("sample", True)
+    monkeypatch.setitem(sys.modules, "data_profiling", None)
+    assert module.generate_profile_report("missing") is None
+    assert "fg-data-profiling" in messages[-1]
+
+
 def test_orchestrate_stats_report_is_disabled_on_unsupported_python_versions():
     module = _load_orchestrate_module()
 
-    assert module.profile_report_disabled_reason_for_python("3.13.14") == ""
-    assert "requires Python 3.13" in module.profile_report_disabled_reason_for_python(
-        "3.12.11"
-    )
-    assert "disabled on Python 3.14" in module.profile_report_disabled_reason_for_python(
-        "3.14.6"
-    )
+    for version in ("3.12.11", "3.13.14", "3.14.6"):
+        assert module.profile_report_disabled_reason_for_python(version) == ""
+    for version in ("3.11", "3.15"):
+        assert "requires Python" in module.profile_report_disabled_reason_for_python(version)
 
     execute_source = Path("src/agilab/orchestrate/orchestrate_execute.py").read_text(
         encoding="utf-8"

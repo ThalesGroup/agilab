@@ -70,6 +70,12 @@ Use this runbook whenever you:
   Hide the panel without unmounting its controls so editor drafts and form state
   survive; retain project CRUD, dataframe, pipeline and environment actions.
 
+- **Optional analysis dependencies**: ORCHESTRATE statistics use
+  `fg-data-profiling` (import `data_profiling`) on Python 3.12 through 3.14.
+  Install the development group for that action. The latent-space and
+  barycentric pages share the Plotly projection in `agi_pages.barycentric`.
+  Exercise the real page environments when changing either dependency path.
+
 - **Where apps live**: `*_project` apps are maintained in the external apps
   repository, not in this checkout. `APPS_REPOSITORY` in
   `~/.local/share/agilab/.env` names that checkout (conventionally the sibling

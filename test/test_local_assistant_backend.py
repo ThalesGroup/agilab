@@ -36,22 +36,12 @@ def libraries():
         def __init__(self, **kwargs):
             calls["ollama"] = kwargs
 
-    class Store:
-        def __init__(self, documents):
-            self.documents = documents
-        def search(self, identifier):
-            return self.documents[identifier]
+    class Index:
+        def __init__(self, dimension):
+            self.d = dimension
 
-    class FAISS:
-        def __init__(self, embeddings, index, store, mapping):
-            self.embedding_function = embeddings
-            self.index = index
-            self.docstore = store
-            self.index_to_docstore_id = mapping
-        @classmethod
-        def from_documents(cls, documents, embeddings):
-            mapping = {index: f"doc-{index}" for index in range(len(documents))}
-            return cls(embeddings, SimpleNamespace(ntotal=len(documents)), Store(dict(zip(mapping.values(), documents))), mapping)
+        def add(self, vectors):
+            self.ntotal = len(vectors)
 
     def reader(path):
         calls.setdefault("pdf_files", []).append(Path(path).name)
@@ -68,9 +58,7 @@ def libraries():
         "langchain_text_splitters": SimpleNamespace(RecursiveCharacterTextSplitter=Splitter),
         "langchain_huggingface": SimpleNamespace(HuggingFaceEmbeddings=Embeddings),
         "langchain_ollama": SimpleNamespace(OllamaLLM=Ollama),
-        "langchain_community.vectorstores": SimpleNamespace(FAISS=FAISS),
-        "langchain_community.docstore.in_memory": SimpleNamespace(InMemoryDocstore=Store),
-        "faiss": SimpleNamespace(write_index=write_index, read_index=read_index),
+        "faiss": SimpleNamespace(IndexFlatL2=Index, write_index=write_index, read_index=read_index),
         "pypdf": SimpleNamespace(PdfReader=reader),
     }
     return modules, calls
@@ -119,14 +107,12 @@ def test_saved_configuration_overrides_process_environment(libraries, monkeypatc
 
 def test_document_store_round_trip_preserves_records_and_embeddings(libraries, tmp_path):
     vectorstore = adapters(libraries)[6]
-    embedding = object()
+    embedding = SimpleNamespace(embed_documents=lambda texts: [[1.0] for _ in texts])
     documents = [Document("one", {"source": "guide.pdf", "page": 1}), Document("two")]
     vectorstore.build_vector_db(documents, embedding, str(tmp_path))
     restored = vectorstore.load_vector_db(str(tmp_path), embedding)
     assert restored.embedding_function is embedding
-    assert restored.docstore.search("doc-0") == documents[0]
-    assert restored.docstore.search("doc-1") == documents[1]
-    assert restored.index_to_docstore_id == {0: "doc-0", 1: "doc-1"}
+    assert restored.documents == documents
     assert not list(tmp_path.glob("*.pkl"))
 
 
@@ -139,7 +125,7 @@ def test_loading_rejects_invalid_document_records(libraries, tmp_path, records):
 
 def test_loading_rejects_vector_document_mismatch(libraries, tmp_path):
     vectorstore = adapters(libraries)[6]
-    vectorstore.build_vector_db([Document("one")], object(), str(tmp_path))
+    vectorstore.build_vector_db([Document("one")], SimpleNamespace(embed_documents=lambda _: [[1.0]]), str(tmp_path))
     (tmp_path / "index.faiss").write_text('{"count": 2}')
     with pytest.raises(ValueError, match="do not match"):
         vectorstore.load_vector_db(str(tmp_path), object())
@@ -151,7 +137,7 @@ def test_previous_pickle_index_requires_rebuild(libraries, tmp_path):
         adapters(libraries)[6].load_vector_db(str(tmp_path), object())
 
 
-@pytest.mark.parametrize("missing", ["langchain_core.documents", "langchain_text_splitters", "langchain_huggingface", "langchain_ollama", "langchain_community.vectorstores", "langchain_community.docstore.in_memory", "faiss", "pypdf"])
+@pytest.mark.parametrize("missing", ["langchain_core.documents", "langchain_text_splitters", "langchain_huggingface", "langchain_ollama", "faiss", "pypdf"])
 def test_missing_backend_dependency_has_actionable_install_hint(libraries, missing):
     def importer(name):
         if name == missing:
@@ -174,8 +160,10 @@ def test_retrieval_chain_returns_answer_and_source_documents(question_request):
 
 
 def test_real_faiss_index_round_trip_without_model_download(tmp_path):
-    pytest.importorskip("faiss")
-    community = pytest.importorskip("langchain_community.vectorstores")
+    faiss = pytest.importorskip("faiss")
+    pytest.importorskip("langchain_core")
+    pytest.importorskip("langchain_text_splitters")
+    pytest.importorskip("pypdf")
     from langchain_core.documents import Document as RealDocument
     from langchain_core.embeddings import Embeddings
     import importlib
@@ -197,7 +185,9 @@ def test_real_faiss_index_round_trip_without_model_download(tmp_path):
     embedding = TinyEmbeddings()
     vectorstore.build_vector_db([RealDocument(page_content="cat", metadata={"source": "cats.pdf"}), RealDocument(page_content="dog")], embedding, str(tmp_path))
     restored = vectorstore.load_vector_db(str(tmp_path), embedding)
-    assert isinstance(restored, community.FAISS)
+    assert isinstance(restored.index, faiss.IndexFlatL2)
+    assert [doc.page_content for doc in restored.similarity_search("dog", k=4)] == ["dog", "cat"]
+    assert restored.similarity_search("dog", k=0) == []
     assert restored.similarity_search("cat", k=1)[0].metadata == {"source": "cats.pdf"}
 
 

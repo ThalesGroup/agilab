@@ -538,15 +538,20 @@ def test_root_cryptography_profiles_keep_supply_chain_safe_floor() -> None:
         assert _has_upper_bound(requirements["cryptography"])
 
 
-def test_root_examples_profile_keeps_bleach_supply_chain_safe_floor() -> None:
+def test_root_profiles_use_maintained_dependencies() -> None:
     requirements = {
         requirement.name.lower().replace("_", "-"): requirement
         for requirement in _optional_dependencies(REPO_ROOT / "pyproject.toml", "examples")
     }
 
-    assert "bleach" in requirements
-    assert _has_minimum_version(requirements["bleach"], "6.4.0")
-    assert _has_upper_bound(requirements["bleach"])
+    for extra in ("notebook-agent", "local-llm"):
+        names = _optional_dependency_names(REPO_ROOT / "pyproject.toml", extra)
+        assert "httpx" in names and "requests" not in names
+    ui = _load_pyproject(REPO_ROOT / "pyproject.toml")["dependency-groups"]["test-ui"]
+    assert "toml" not in {Requirement(spec).name for spec in ui if isinstance(spec, str)}
+    assert "bleach" not in requirements
+    assert _has_minimum_version(requirements["nbconvert"], "7.18")
+    assert _has_upper_bound(requirements["nbconvert"])
 
 
 def test_root_dev_dependency_group_keeps_pip_supply_chain_safe_floor() -> None:
@@ -657,9 +662,12 @@ def test_all_manifest_and_lock_profiles_exclude_retired_dependencies() -> None:
     """Keep retired UI and training dependencies out of every install profile."""
     def retired(name: str) -> bool:
         normalized = name.lower().replace("_", "-")
-        return normalized.startswith(("streamlit", "tensorflow", "tf-nightly", "tf-keras", "keras")) or normalized == "universal-offline-ai-chatbot"
+        return normalized.startswith(("streamlit", "tensorflow", "tf-nightly", "tf-keras", "keras")) or normalized in {
+            "universal-offline-ai-chatbot", "bleach", "langchain-community",
+            "fastparquet", "ydata-profiling", "barviz", "legacy-cgi", "standard-imghdr",
+        }
 
-    pyprojects = [REPO_ROOT / "pyproject.toml", *(REPO_ROOT / "src").rglob("pyproject.toml")]
+    pyprojects = _project_pyprojects()
     violations: list[str] = []
     for pyproject in sorted(set(pyprojects)):
         if "build" in pyproject.parts:
@@ -947,9 +955,9 @@ def test_stale_or_component_ui_dependencies_are_bounded() -> None:
         # Internal agi-web follows the exact bundle-version policy checked by
         # test_package_split_contract; third-party components use a range.
         "src/agilab/lib/agi-gui/pyproject.toml": {"watchdog"},
-        "src/agilab/apps-pages/view_barycentric/pyproject.toml": {"barviz", "scikit-learn", "sqlalchemy"},
+        "src/agilab/apps-pages/view_barycentric/pyproject.toml": {"plotly", "scikit-learn", "sqlalchemy"},
         "src/agilab/apps-pages/autoencoder_latentspace/pyproject.toml": {
-            "barviz",
+            "plotly",
             "torch",
             "scikit-learn",
             "sqlalchemy",

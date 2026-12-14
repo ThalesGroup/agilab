@@ -541,10 +541,8 @@ BUILTIN_APPS=__AGILAB_ALL_APPS__ \
 ./install_apps.sh
 ```
 
-Python 3.14 is supported for the main source install and worker runtime paths,
-but the ORCHESTRATE dataframe `STATS report` action is disabled on Python 3.14
-because the optional `ydata-profiling` stack currently depends on `numba`, which
-supports Python `<3.14`. Use Python 3.13 when that profiling report is required:
+The ORCHESTRATE dataframe `STATS report` action uses `fg-data-profiling`
+from the development dependency group on Python 3.12 through 3.14.
 
 When `AGI_PYTHON_VERSION` resolves to Python 3.14, AGILAB passes a `+gil` uv
 selector internally so app managers, workers, and broadly compatible page bundles

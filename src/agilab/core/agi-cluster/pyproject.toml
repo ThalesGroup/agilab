@@ -290,7 +290,7 @@ dev = [
     "pytest-asyncio",
     "polars",
     "pandas",
-    "fastparquet",
+    "pyarrow",
 ]
 
 [build-system]

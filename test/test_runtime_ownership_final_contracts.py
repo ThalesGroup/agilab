@@ -199,15 +199,15 @@ def test_notebook_build_never_promotes_failed_independent_verification(tmp_path,
 
 
 def test_notebook_download_preserves_successful_stream_bytes(monkeypatch):
-    import requests
+    import httpx
     from agilab.agent_runtime import notebook_agent
     class Response:
         status_code = 200
         def __enter__(self):return self
         def __exit__(self, *args):pass
         def raise_for_status(self):pass
-        def iter_content(self, size):return iter([b"first", b"", b"second"])
-    monkeypatch.setattr(requests, "get", lambda *a, **k:Response())
+        def iter_bytes(self, size):return iter([b"first", b"", b"second"])
+    monkeypatch.setattr(httpx, "stream", lambda *a, **k:Response())
     assert notebook_agent._download_source("https://example.invalid/pinned.ipynb") == b"firstsecond"
 
 

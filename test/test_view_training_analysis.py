@@ -504,6 +504,10 @@ def test_view_training_analysis_repo_path_and_setting_helpers(monkeypatch, tmp_p
     module_path = app_root / "view_training_analysis.py"
     module_path.write_text("# stub\n", encoding="utf-8")
 
+    # ensure_repo_on_path also extends the imported package's search path.
+    package = sys.modules.get("agilab")
+    if package is not None and hasattr(package, "__path__"):
+        monkeypatch.setattr(package, "__path__", list(package.__path__))
     monkeypatch.setattr(module, "__file__", str(module_path))
     monkeypatch.setattr(sys, "path", [])
     module.ensure_repo_on_path(module.__file__)
