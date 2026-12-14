@@ -12,6 +12,12 @@ cat > "$push_spec_file"
 run_guard_python tools/release/github_platform_policy.py \
   --check-workflow-cost --pre-push-spec "$push_spec_file"
 
+while read -r local_ref oid remote_ref remote_oid; do
+  if [[ "$remote_ref" =~ ^refs/tags/v[0-9] && ! "$oid" =~ ^0+$ ]]; then
+    run_guard_python tools/release/dependency_review.py "$oid"
+  fi
+done < "$push_spec_file"
+
 if [[ "${AGILAB_SKIP_LOCAL_GUARDS:-}" == "1" ]]; then
   echo "[agilab pre-push] AGILAB_SKIP_LOCAL_GUARDS=1; skipping local guards." >&2
   exit 0

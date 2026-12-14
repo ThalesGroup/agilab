@@ -587,6 +587,7 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
                 "--check-workflow",
                 ".github/workflows/pypi-publish.yaml",
             ),
+            _uv_python("tools/release/dependency_review.py"),
             _uv_dev("ruff", "--version"),
             _uv_python("tools/app_contract_matrix.py", "--quiet"),
             _uv_python("tools/agilab_capabilities_manifest.py", "--check"),
