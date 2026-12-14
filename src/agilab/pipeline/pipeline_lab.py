@@ -6184,7 +6184,7 @@ def display_lab_tab(
         try:
             with status_container(st, "Running workflow...", state="running", expanded=True) as run_status:
                 try:
-                    run_all_stages(
+                    execution = run_all_stages(
                         lab_dir,
                         index_page_str,
                         stages_file,
@@ -6215,23 +6215,33 @@ def display_lab_tab(
                     toast(st, finish_result.message, state="error")
                     raise
                 else:
+                    succeeded = execution is not None and execution.status == "completed"
+                    title = "Workflow run finished" if succeeded else "Workflow run failed"
+                    if execution is None:
+                        title = "Workflow did not start"
                     finish_result = finish_pipeline_run_command(
                         session_state=st.session_state,
                         index_page=index_page_str,
-                        succeeded=True,
-                        message="Workflow run finished. Inspect Run logs.",
+                        succeeded=succeeded,
+                        message=f"{title}. Inspect Run logs.",
                     )
                     record_action_history(
                         st.session_state,
                         page_label="WORKFLOW",
                         env=env,
-                        title="Workflow run finished",
-                        status="done",
+                        title=title,
+                        status="done" if succeeded else "failed",
                         detail=finish_result.message,
                         artifact=start_result.details.get("log_file_path", ""),
                     )
-                    run_status.update(label=finish_result.message, state="complete", expanded=False)
-                    toast(st, finish_result.message, state="success")
+                    run_status.update(
+                        label=finish_result.message,
+                        state="complete" if succeeded else "error",
+                        expanded=not succeeded,
+                    )
+                    toast(st, finish_result.message, state="success" if succeeded else "error")
+                    if not succeeded:
+                        return
         finally:
             st.session_state.pop(f"{index_page_str}__run_log_file", None)
         st.rerun()

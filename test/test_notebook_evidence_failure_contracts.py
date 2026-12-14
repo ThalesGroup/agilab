@@ -268,8 +268,15 @@ def test_export_sync_identifies_which_persisted_evidence_changed(export_bundle, 
 
 def test_export_missing_linked_source_is_reported_as_unavailable(export_bundle):
     export, path, linked, _, _ = export_bundle
+    assert export.notebook_view_sync_status(path)["state"] == "synced"
+    linked.write_text("changed")
+    assert export.notebook_view_sync_status(path)["state"] == "source_changed"
     linked.unlink()
     status = export.notebook_view_sync_status(path)
+    assert status["state"] == "partially_verified"
+    assert not status["ok"]
+    assert status["verification"]["ok"]  # The portable export still verifies.
+    assert "unavailable for comparison: 1" in status["summary"]
     assert status["unavailable_source_count"] == 1
     assert status["changed_source_count"] == 0
     assert not status["source_changed"]

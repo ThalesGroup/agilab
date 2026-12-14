@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import importlib.util
 import hashlib
 import json
@@ -30,7 +31,11 @@ from agi_env import AgiEnv
 from agi_env.snippet_contract import stale_snippet_cleanup_message
 from agi_gui.pagelib import run_lab, save_csv
 from agilab.pipeline.pipeline_run_state import PipelineRunState
-from agilab.pipeline.pipeline_execution import PipelineExecutionPlan, execute_pipeline_lifecycle
+from agilab.pipeline.pipeline_execution import (
+    PipelineExecutionPlan,
+    PipelineExecutionResult,
+    execute_pipeline_lifecycle,
+)
 from agilab.pipeline.pipeline_page_state import normalize_execution_sequence
 
 _import_guard_path = Path(__file__).resolve().parents[1] / "security" / "import_guard.py"
@@ -1111,7 +1116,8 @@ def _run_parallel_agi_wave(
     base_stage_env: Dict[str, str] = {}
     for idx in wave:
         entry, profile_override = _apply_stage_profile(stages[idx], profile)
-        code, normalized_agi_code = _normalize_legacy_agi_run_request_code(str(entry.get("C", "") or ""))
+        submitted_code = str(entry.get("C", "") or "")
+        code, normalized_agi_code = _normalize_legacy_agi_run_request_code(submitted_code)
         if normalized_agi_code:
             entry = {**entry, "C": code}
             _push_run_log(
@@ -1173,6 +1179,8 @@ def _run_parallel_agi_wave(
             "parallel_wave": True,
             "mlflow_stage_run": "disabled_for_parallel_wave",
         }
+        if normalized_agi_code:
+            stage_record["submitted_code_sha256"] = hashlib.sha256(submitted_code.encode("utf-8")).hexdigest()
         manifest_stage_records.append(stage_record)
         if profile_override:
             _push_run_log(
@@ -1355,12 +1363,80 @@ def _optional_mlflow_tracking_uri(env: AgiEnv) -> str:
 
 
 def _normalize_legacy_agi_run_request_code(code: str) -> tuple[str, bool]:
-    """Return code compatible with the current RunRequest/StageRequest API."""
-    if "StepRequest" not in code and not ("RunRequest" in code and re.search(r"\bsteps\b", code)):
+    """Migrate SDK imports and constructor keywords without rewriting user data."""
+    if "StepRequest" not in code and not ("RunRequest" in code and "steps" in code):
         return code, False
-    normalized = code.replace("StepRequest", "StageRequest")
-    normalized = re.sub(r"\bsteps\b", "stages", normalized)
-    return normalized, normalized != code
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return code, False
+
+    # AST offsets count UTF-8 bytes. Patch just the relevant tokens so comments,
+    # string literals, variable names and formatting survive unchanged.
+    lines = code.encode("utf-8").split(b"\n")
+    edits: list[tuple[int, int, bytes, bytes]] = []
+    constructors: set[str] = set()
+    modules: set[str] = set()
+    sdk = "agi_cluster.agi_distributor"
+    for statement in tree.body:
+        if isinstance(statement, ast.ImportFrom) and statement.level == 0 and statement.module == sdk:
+            for item in statement.names:
+                if item.name == "StepRequest":
+                    # Preserve the local binding, even when passed as a callback.
+                    replacement = b"StageRequest" if item.asname else b"StageRequest as StepRequest"
+                    edits.append((item.lineno - 1, item.col_offset, b"StepRequest", replacement))
+                elif item.name == "RunRequest":
+                    constructors.add(item.asname or item.name)
+        elif isinstance(statement, ast.Import):
+            modules.update(item.asname for item in statement.names if item.name == sdk and item.asname)
+
+    # A reassigned or shadowed SDK name cannot be resolved safely here.
+    shadowed = {
+        node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+    shadowed.update(node.arg for node in ast.walk(tree) if isinstance(node, ast.arg))
+    shadowed.update(
+        node.name for node in ast.walk(tree)
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+    )
+    for statement in ast.walk(tree):
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            for item in statement.names:
+                local_name = item.asname or item.name.split(".")[0]
+                if isinstance(statement, ast.ImportFrom) and statement.module == sdk and not statement.level:
+                    if item.name == "RunRequest":
+                        continue
+                if isinstance(statement, ast.Import) and item.name == sdk:
+                    continue
+                shadowed.add(local_name)
+    constructors -= shadowed
+    modules -= shadowed
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        target = node.func
+        is_request = isinstance(target, ast.Name) and target.id in constructors
+        if (
+            isinstance(target, ast.Attribute)
+            and isinstance(target.value, ast.Name)
+            and target.value.id in modules
+        ):
+            if target.attr == "StepRequest" and target.end_lineno and target.end_col_offset:
+                start = target.end_col_offset - len("StepRequest")
+                edits.append((target.end_lineno - 1, start, b"StepRequest", b"StageRequest"))
+            is_request = target.attr == "RunRequest"
+        if not is_request:
+            continue
+        for keyword in node.keywords:
+            if keyword.arg == "steps":
+                edits.append((keyword.lineno - 1, keyword.col_offset, b"steps", b"stages"))
+
+    for row, start, before, after in sorted(edits, reverse=True):
+        end = start + len(before)
+        if lines[row][start:end] != before:
+            return code, False
+        lines[row] = lines[row][:start] + after + lines[row][end:]
+    return b"\n".join(lines).decode("utf-8"), bool(edits)
 
 
 def _mlflow_parent_payload(
@@ -2315,6 +2391,8 @@ class _PipelineExecutionAdapter:
             str(code or "")
         )
         if normalized_agi_code:
+            stage_record["submitted_code_sha256"] = stage_record["code_sha256"]
+            stage_record["code_sha256"] = hashlib.sha256(code.encode("utf-8")).hexdigest()
             entry = {**entry, "C": code}
             _push_run_log(
                 index_page_str,
@@ -2638,7 +2716,7 @@ def run_all_stages(
     pipeline_profile: str = "balanced",
     pipeline_max_workers: int = 1,
     pipeline_stage_deps: Mapping[str, List[str]] | None = None,
-) -> None:
+) -> PipelineExecutionResult | None:
     """Execute selected stages with dependency-aware waves and per-stage virtual environments."""
     if log_placeholder is None:
         log_placeholder = _get_run_placeholder(index_page_str)
@@ -2757,7 +2835,7 @@ def run_all_stages(
         stage_ids=stage_ids_by_idx,
         stage_deps=stage_deps_by_idx,
     )
-    execute_pipeline_lifecycle(
+    return execute_pipeline_lifecycle(
         run_state,
         _PipelineExecutionAdapter(
             lab_dir=lab_dir,

@@ -4260,7 +4260,7 @@ def _render_notebook_view_sync_status(notebook_path: Path) -> None:
     summary = str(status.get("summary", "") or "Notebook sync status unavailable.")
     if state == "synced":
         st.caption(f"Notebook sync: {summary}")
-    elif state in {"source_changed", "notebook_changed", "support_changed"}:
+    elif state in {"source_changed", "notebook_changed", "support_changed", "partially_verified"}:
         st.warning(f"Notebook sync: {summary}")
     elif state == "both_changed":
         st.error(f"Notebook sync: {summary}")

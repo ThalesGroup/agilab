@@ -23,6 +23,7 @@ from typing import (
 
 if TYPE_CHECKING:
     from agi_env import AgiEnv
+    from agilab.pipeline.pipeline_execution import PipelineExecutionResult
 
 
 class LoadAllStages(Protocol):
@@ -91,7 +92,7 @@ class RunAllStages(Protocol):
         pipeline_profile: str = ...,
         pipeline_max_workers: int = ...,
         pipeline_stage_deps: Optional[Any] = ...,
-    ) -> None: ...
+    ) -> PipelineExecutionResult | None: ...
 
 
 class PrepareRunLogFile(Protocol):
