@@ -15,7 +15,7 @@ import zipfile
 from agi_web import python_ui as st
 
 from agilab.demos.notebook_demo_evidence import render_build_evidence
-from agilab.demos.notebook_app_runtime import missing_demo_dependencies, render_demo_dependency_guidance
+from agilab.demos.notebook_app_runtime import demo_artifact_path, missing_demo_dependencies, render_demo_dependency_guidance
 from agilab.demos.notebook_app_runtime import APP_EXECUTION_LOCK as _APP_LOCK
 from agilab.demos.notebook_app_runtime import app_session_state
 
@@ -133,7 +133,7 @@ def _read_verified_bundle(*, astra: bool = False, rtx: bool = False) -> tuple[di
                 raise ValueError(f"Forecast demo artifact is a symlink: {name}")
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
             raise ValueError(f"Invalid forecast demo artifact hash: {name}")
-        data = path.read_bytes()
+        data = demo_artifact_path(demo_root, name).read_bytes()
         if hashlib.sha256(data).hexdigest() != expected:
             raise ValueError(f"Forecast demo artifact changed since verification: {name}")
         payload[name] = data

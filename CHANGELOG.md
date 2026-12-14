@@ -26,6 +26,7 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 
 ## Unreleased
 
+- Share the text corpus and forecast notebook across demo variants in the wheel. Offline downloads still include the complete files and verification receipts.
 - Train the opt-in Python 3.12 latent-space playground with PyTorch. The source checkout includes the page and its training loop.
 - Share the Plotly barycentric projection between the simplex map and the latent-space page. Install the matching agi-pages version with these pages.
 - Use PyArrow for Parquet validation, native FAISS for local document search and fg-data-profiling for statistics reports. Refresh notebook sanitization and dependency license inventories.

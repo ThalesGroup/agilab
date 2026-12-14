@@ -158,3 +158,31 @@ def test_milp_scaling_dispatch_and_cpu_gate(lab_controls, monkeypatch, cpus):
     assert not at.exception
     assert len(calls) == 1 and len(calls[0][0]) == 4 and calls[0][1] == 2
     assert any("Fixture worker deadline reached" in item.value for item in at.error)
+
+
+@pytest.mark.parametrize("variant", ["astra", "rtx"])
+@pytest.mark.parametrize("demo,asset", [
+    ("text", "data/wiki_news.csv"),
+    ("forecast", "source/original.ipynb"),
+])
+def test_shared_wheel_asset_preserves_download_and_receipt(tmp_path, monkeypatch, variant, demo, asset):
+    module = importlib.import_module(f"agilab.demos.{demo}_showcase")
+    key = variant.upper() + "_DEMO_ROOT"
+    source = getattr(module, key)
+    root = tmp_path / source.name
+    shutil.copytree(source, root, ignore=shutil.ignore_patterns("__pycache__"))
+    shared = tmp_path / module.DEMO_ROOT.name / asset
+    shared.parent.mkdir(parents=True)
+    shutil.copyfile(module.DEMO_ROOT / asset, shared)
+    (root / asset).unlink(missing_ok=True)
+    monkeypatch.setattr(module, key, root)
+    with zipfile.ZipFile(io.BytesIO(module.download_bundle(**{variant: True}))) as archive:
+        assert archive.read(asset) == shared.read_bytes()
+        assert archive.read("result.json") == (source / "result.json").read_bytes()
+    shared.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed since verification"):
+        module.download_bundle(**{variant: True})
+    shared.unlink()
+    shared.symlink_to(module.DEMO_ROOT / asset)
+    with pytest.raises(ValueError, match="symlink"):
+        module.download_bundle(**{variant: True})
