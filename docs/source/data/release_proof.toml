@@ -1,11 +1,11 @@
 schema = "agilab.release_proof.v1"
 title = "Release Proof"
 intro = [
-  "This page is the public verification index for the current AGILAB release. It records install, CI, demo, and scope evidence in one place so reviewers can check the release without inferring status from scattered badges.",
+  "This page distinguishes published packages from the release with complete installation, continuous integration and demo evidence.",
 ]
 proof_bullets = [
   "The pinned GitHub Actions rows record successful repository, documentation, coverage, and release-publication workflows at their exact commits. A successful workflow is not presented as proof for jobs that the workflow skipped.",
-  "The repository, documentation, and coverage rows retain historical baselines at their displayed commits. They do not qualify the current release source. The publication row is bound to the current release commit and attempt.",
+  "The repository, documentation, and coverage rows retain historical baselines at their displayed commits. The publication row identifies the exact commit and attempt for the recorded proof.",
   "The release proof records the hosted Hugging Face Space URL and commit. Live public-demo availability is checked only when a public-demo-smoke run is pinned or supplied separately.",
   "The checked-in ``docs/source/data/ui_robot_evidence.json`` records a successful historical UI robot baseline. It is not release-bound UI proof for this release because its commit is not the release tag commit, even when its exact app inventory matches the {expected_app_count}-app release inventory. Use ``tools/ui_robot_coverage_contract.py --json`` and the local ``ui-robot-matrix`` profile to verify the current checkout.",
   "The public demo scope includes the lightweight ``flight_telemetry_project`` and ``weather_forecast_project`` routes documented in :doc:`agilab-demo` and aligned with the packaged examples catalog.",
@@ -18,6 +18,17 @@ related_pages = [
   "compatibility-matrix",
   "agilab-mlops-positioning",
 ]
+
+[maintenance_publication]
+package_version = "2026.12.08"
+github_release_tag = "v2026.12.08-4"
+github_release_url = "https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.08-4"
+github_release_commit = "9917f465eb3117c22f4e786579707a2ccbe3acce"
+run_id = "48046273330"
+attempt = "5"
+packages = ["agilab", "agi-web", "agi-gui", "agi-pages"]
+space_result = "failure"
+proof_result = "skipped"
 
 [release]
 package_name = "agilab"

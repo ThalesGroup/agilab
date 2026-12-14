@@ -128,38 +128,22 @@ project_root = repo_root
 
 
 def _is_generated_root_project_src(src: Path, root: Path | None = None) -> bool:
-    """Skip generated workspaces at the repo root and staged report artifacts."""
-    source_root = root or project_root
-    if src.is_relative_to(source_root / "reports"):
-        return True
-    project_dir = src.parent
-    return project_dir.parent == source_root and project_dir.name.endswith(
-        "_project"
-    )
+    """Only import built-in app sources from this framework root."""
+    builtin = (root or project_root) / "src/agilab/apps/builtin"
+    return src.parent.parent != builtin or not src.resolve().is_relative_to(builtin.resolve())
 
 
-# Scan the repo being documented first, then any public-framework checkout it
-# borrowed code from, so `apps/builtin/*_project` modules are importable even when
-# the public framework is a sibling or submodule rather than this repo.
+# Scanning the repository recursively also loads archived checkouts under
+# .tokki and test-results. Their import roots invalidate the API reference.
 scan_roots = [project_root, *(r for r in framework_roots if r != project_root)]
-
 for scan_root in scan_roots:
-    for proj in [
-        "*project",
-        "agilab/cluster",
-        "agilab/node",
-        "agilab/env",
-    ]:
-        for src in sorted(scan_root.rglob(f"{proj}/src")):
-            if _is_generated_root_project_src(src, scan_root):
-                continue
-            path = str(src)
-            if not src.exists():
-                print(path, "does not exist; skipping")
-                continue
-            if path not in sys.path:
-                print(f"Adding {path} to sys.path")
-                sys.path.insert(0, path)
+    builtin = scan_root / "src/agilab/apps/builtin"
+    for src in sorted(builtin.glob("*_project/src")):
+        if not _is_generated_root_project_src(src, scan_root):
+            _add_path(src)
+    for name in ("cluster", "node", "env"):
+        _add_path(scan_root / "src/agilab" / name / "src")
+
 
 # -- Project Information -----------------------------------------------------
 
@@ -198,7 +182,8 @@ def _read_release_tag_from_proof(docs_source: Path) -> str | None:
 
     try:
         proof_data = tomllib.loads(proof_path.read_text(encoding="utf-8"))
-        tag_value = proof_data.get("release", {}).get("github_release_tag")
+        published = proof_data.get("maintenance_publication", proof_data.get("release", {}))
+        tag_value = published.get("github_release_tag")
         if isinstance(tag_value, str) and tag_value.strip():
             return tag_value.strip()
     except Exception as e:

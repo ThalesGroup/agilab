@@ -313,12 +313,30 @@ def render_release_proof(
         ]
     )
     _append_paragraphs(lines, _required_list("intro", manifest), context)
+    if "maintenance_publication" in manifest:
+        published = _required_table("maintenance_publication", manifest)
+        version = published["package_version"]
+        pypi_version = ".".join(str(n) for n in _version_key(str(version)) or ())
+        packages = ", ".join(f"``{name}``" for name in published["packages"])
+        repo_url = published["github_release_url"].partition("/releases/tag/")[0]
+        attempt_url = f"{repo_url}/actions/runs/{published['run_id']}/attempts/{published['attempt']}"
+        lines.extend(["", "Maintenance publication", "-----------------------", ""])
+        lines.extend([
+            f"`PyPI {version} <https://pypi.org/project/agilab/{pypi_version}/>`__ and "
+            f"`{published['github_release_tag']} <{published['github_release_url']}>`__ "
+            f"cover {packages}.",
+            "",
+            f"`Publication attempt {published['attempt']} <{attempt_url}>`__ published the packages "
+            "and release assets. The hosted demo sync failed and the release proof job was skipped. "
+            "The evidence below applies to the earlier release.",
+            "",
+        ])
     if str(release.get("source_version_relation", "") or "").strip() == "ahead":
         lines.extend(["", ".. note::", ""])
         _append_wrapped(
             lines,
             (
-                "The source checkout is intentionally ahead of the public release "
+                "The source checkout is intentionally ahead of the recorded release "
                 f"``{context['package_version']}``. The package and links below still "
                 "describe that exact published release."
             ),
@@ -329,7 +347,7 @@ def render_release_proof(
     lines.extend(
         [
             "",
-            "Current public release",
+            "Recorded release proof",
             "----------------------",
             "",
             ".. list-table::",
@@ -855,6 +873,9 @@ def refresh_manifest_from_local(
     if package_version:
         release["package_version"] = package_version
         release["source_version_relation"] = "exact"
+        publication = refreshed.get("maintenance_publication")
+        if publication and _version_not_newer(str(publication["package_version"]), package_version):
+            refreshed.pop("maintenance_publication")
 
     previous_tag = str(release.get("github_release_tag", "") or "")
     tag = github_release_tag or _latest_local_release_tag(repo_root, package_version)
@@ -989,6 +1010,69 @@ def _publication_jobs_succeeded(raw: Mapping[str, Any]) -> bool:
     return required.issubset(succeeded) and any(
         name == "publish-agilab" or name.startswith("publish-library-packages (")
         for name in succeeded
+    )
+
+
+def _maintenance_publication_check(
+    publication: Mapping[str, Any],
+    release: Mapping[str, Any],
+    *,
+    repo_root: Path,
+    check_github_runs: bool,
+    github_repo: str | None,
+) -> dict[str, Any]:
+    """Bind the maintenance notice separately from successful release proof."""
+    version = str(publication["package_version"])
+    tag = str(publication["github_release_tag"])
+    commit = str(publication["github_release_commit"])
+    url = str(publication["github_release_url"])
+    base = str(release["github_release_url"]).partition("/releases/tag/")[0]
+    run_id, attempt = str(publication["run_id"]), str(publication["attempt"])
+    packages = publication["packages"]
+    valid = (
+        bool(re.fullmatch(r"\d{4}\.\d{2}\.\d{2}", version))
+        and _version_is_newer(version, str(release["package_version"]))
+        and bool(re.fullmatch(rf"v{re.escape(version)}(?:-[1-9]\d*)?", tag))
+        and url == f"{base}/releases/tag/{tag}"
+        and bool(re.fullmatch(r"[a-f0-9]{40}", commit))
+        and _local_tag_commit(repo_root, tag) in (None, commit)
+        and bool(re.fullmatch(r"[1-9]\d*", run_id) and re.fullmatch(r"[1-9]\d*", attempt))
+        and isinstance(packages, list) and "agilab" in packages
+        and all(isinstance(name, str) and re.fullmatch(r"agi[a-z0-9-]+", name) for name in packages)
+        and len(packages) == len(set(packages))
+        and publication["space_result"] == "failure" and publication["proof_result"] == "skipped"
+    )
+    if valid and check_github_runs:
+        try:
+            repo = _resolve_github_repo(repo_root, github_repo)
+            run = _run_gh_json(_publication_run_args(repo, run_id, attempt))
+            valid = (
+                isinstance(run, Mapping)
+                and _github_run_id(run) == run_id and str(run.get("attempt")) == attempt
+                and run.get("headSha") == commit and run.get("status") == "completed"
+                and run.get("conclusion") == "failure"
+                and _github_workflow_name_matches("pypi-publish", str(run.get("workflowName")))
+                and _publication_jobs_succeeded(run)
+            )
+            if valid:
+                results = {job["name"]: job.get("conclusion") for job in run["jobs"]}
+                libraries = {
+                    name.partition("(")[2].partition(",")[0].strip()
+                    for name, result in results.items()
+                    if name.startswith("publish-library-packages (") and result == "success"
+                }
+                valid = (
+                    results.get("publish-agilab") == "success"
+                    and libraries == set(packages) - {"agilab"}
+                    and results.get("sync-hf-space") == publication["space_result"]
+                    and results.get("publish-release-proof") == publication["proof_result"]
+                )
+        except (RuntimeError, ValueError):
+            valid = False
+    return _check_result(
+        "maintenance_publication", valid,
+        "Maintenance publication metadata is consistent." if valid else "Maintenance publication mismatch.",
+        evidence=[url], details={"github_checked": check_github_runs, "version": version},
     )
 
 
@@ -1669,9 +1753,17 @@ def build_report(
                 },
             )
         )
+    published = release
+    if "maintenance_publication" in manifest:
+        published = _required_table("maintenance_publication", manifest)
+        checks.append(_maintenance_publication_check(
+            published, release, repo_root=repo_root,
+            check_github_runs=check_github_runs, github_repo=github_repo,
+        ))
+    published_version = str(published["package_version"])
     badge_path = repo_root / "badges" / "pypi-version-agilab.svg"
     badge_version = _pypi_badge_version(badge_path)
-    badge_matches = badge_path.exists() and badge_version == package_version
+    badge_matches = badge_path.exists() and badge_version == published_version
     if not badge_path.exists():
         badge_summary = "PyPI badge is missing"
     elif not badge_version:
@@ -1692,7 +1784,7 @@ def build_report(
             ],
             details={
                 "badge_version": badge_version,
-                "manifest_version": package_version,
+                "manifest_version": published_version,
             },
         )
     )
@@ -1703,10 +1795,10 @@ def build_report(
     )
     changelog_release_url_matches = _changelog_section_has_release_url(
         latest_changelog_section,
-        github_release_url,
+        str(published['github_release_url']),
     )
     changelog_matches = changelog.exists() and (
-        latest_changelog_version == package_version
+        latest_changelog_version == published_version
         and changelog_release_url_matches
     )
     changelog_summary = (
@@ -1722,7 +1814,7 @@ def build_report(
             evidence=["CHANGELOG.md", str(manifest_path)],
             details={
                 "latest_changelog_version": latest_changelog_version,
-                "manifest_version": package_version,
+                "manifest_version": published_version,
                 "release_url_in_latest_section": changelog_release_url_matches,
             },
         )
@@ -1787,6 +1879,7 @@ def build_report(
     failed = [check for check in checks if check["status"] != "pass"]
     return {
         "report": "AGILAB release proof report",
+        "maintenance_publication": manifest.get("maintenance_publication"),
         "schema": SCHEMA,
         "status": "pass" if not failed else "fail",
         "manifest": str(manifest_path),

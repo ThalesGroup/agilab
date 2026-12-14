@@ -4,17 +4,24 @@ Release Proof
 .. This page is generated from docs/source/data/release_proof.toml by
    tools/release_proof_report.py. Edit the TOML and rerender.
 
-This page is the public verification index for the current AGILAB release. It
-records install, CI, demo, and scope evidence in one place so reviewers can
-check the release without inferring status from scattered badges.
+This page distinguishes published packages from the release with complete
+installation, continuous integration and demo evidence.
+
+Maintenance publication
+-----------------------
+
+`PyPI 2026.12.08 <https://pypi.org/project/agilab/2026.12.8/>`__ and `v2026.12.08-4 <https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.08-4>`__ cover ``agilab``, ``agi-web``, ``agi-gui``, ``agi-pages``.
+
+`Publication attempt 5 <https://github.com/ThalesGroup/agilab/actions/runs/48046273330/attempts/5>`__ published the packages and release assets. The hosted demo sync failed and the release proof job was skipped. The evidence below applies to the earlier release.
+
 
 .. note::
 
-   The source checkout is intentionally ahead of the public release
+   The source checkout is intentionally ahead of the recorded release
    ``2026.11.02``. The package and links below still describe that exact
    published release.
 
-Current public release
+Recorded release proof
 ----------------------
 
 .. list-table::
@@ -57,8 +64,8 @@ What was proved
   successful workflow is not presented as proof for jobs that the workflow
   skipped.
 - The repository, documentation, and coverage rows retain historical baselines
-  at their displayed commits. They do not qualify the current release source.
-  The publication row is bound to the current release commit and attempt.
+  at their displayed commits. The publication row identifies the exact commit
+  and attempt for the recorded proof.
 - The release proof records the hosted Hugging Face Space URL and commit. Live
   public-demo availability is checked only when a public-demo-smoke run is
   pinned or supplied separately.

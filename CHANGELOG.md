@@ -48,6 +48,16 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 
 - Require pypdf >=7.0.1,<8 for local PDF ingestion and allow HiGHS 1.16 through highspy >=1.15.1,<1.17, retaining the existing one-thread solver setting.
 
+## [2026.12.08] - 2026-12-11
+
+GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.08-4
+
+- Published the DOMPurify maintenance update for `agilab`, `agi-web`,
+  `agi-gui` and `agi-pages`. The core and apps bundles remain at `2026.11.02`.
+- [Publication attempt 5](https://github.com/ThalesGroup/agilab/actions/runs/48046273330/attempts/5)
+  published the packages and release assets. The hosted demo sync failed and
+  the release proof job was skipped. The previous proof remains in effect.
+
 ## [2026.11.02] - 2026-11-02
 
 GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.11.02
