@@ -368,11 +368,11 @@ def __bary_visualisation(
             f"Index: {index} | {selected_color}: {color_data.iloc[index]}"
             for index, row in df.iterrows()
         ]
-        if color_data.dtypes in ["object", "bool"]:
-            color_mapping = {
-                color: index for index, color in enumerate(color_data.unique())
-            }
-            color_array = color_data.map(color_mapping)
+        if pd.api.types.is_bool_dtype(color_data.dtype) or not pd.api.types.is_numeric_dtype(
+            color_data.dtype
+        ):
+            codes, _ = pd.factorize(color_data, use_na_sentinel=False)
+            color_array = pd.Series(codes, index=color_data.index)
             colorscale = "Jet"
         else:
             color_array = color_data

@@ -298,7 +298,8 @@ def test_build_ae_trains_pytorch_encoder_and_decoder(latent_dim) -> None:
     assert torch.all((reconstructed >= 0) & (reconstructed <= 1))
 
 
-def test_bary_visualisation_supports_color_and_plain_modes(monkeypatch) -> None:
+@pytest.mark.parametrize("label_dtype", ["object", "string", "category"])
+def test_bary_visualisation_supports_color_and_plain_modes(monkeypatch, label_dtype) -> None:
     module = _load_module()
 
     class _StandardScaler:
@@ -352,11 +353,13 @@ def test_bary_visualisation_supports_color_and_plain_modes(monkeypatch) -> None:
     )
 
     df = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
-    color_data = pd.Series(["alpha", "beta"])
+    color_data = pd.Series(["alpha", "beta"], dtype=label_dtype)
     module.__bary_visualisation(df, df.copy(), "label", "demo", "png", color_data=color_data)
 
     assert plotted[-1][1] == "png"
     assert plotted[-1][0].attrs.markers_colormap["colorscale"] == "Jet"
+    assert plotted[-1][0].attrs.markers_colormap["cmin"] == 0
+    assert plotted[-1][0].attrs.markers_colormap["cmax"] == 1
     assert markdowns[-1] == "**label:** alpha"
     assert isinstance(writes[-1], pd.DataFrame)
 
