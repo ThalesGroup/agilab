@@ -2890,7 +2890,6 @@ def test_main_rejects_real_pypi_collision_instead_of_post_rebuild(
     monkeypatch.setattr(module, "next_free_post_for_all", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("must not auto-post for pypi")))
     monkeypatch.setattr(module, "update_release_proof_references", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(module, "git_commit_version", lambda *_args, **_kwargs: order.append("commit"))
-    monkeypatch.setattr(module, "git_reset_pyprojects", lambda: order.append("reset"))
     monkeypatch.setattr(module, "restore_release_file_state", lambda _snapshot: order.append("reset"))
 
     try:
@@ -2986,7 +2985,6 @@ def test_main_does_not_reset_release_files_after_success(tmp_path, monkeypatch) 
     monkeypatch.setattr(module, "twine_upload", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(module, "update_selected_badges", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(module, "uv_build_project", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(module, "git_reset_pyprojects", lambda: reset_calls.append("reset"))
     monkeypatch.setattr(module, "restore_release_file_state", lambda _snapshot: reset_calls.append("reset"))
 
     module.main()
@@ -3135,7 +3133,6 @@ def test_main_does_not_publish_release_metadata_when_upload_fails(tmp_path, monk
     monkeypatch.setattr(module, "git_commit_version", lambda *_args, **_kwargs: order.append("commit"))
     monkeypatch.setattr(module, "create_and_push_tag", lambda *_args, **_kwargs: order.append("tag"))
     monkeypatch.setattr(module, "create_or_update_github_release", lambda *_args, **_kwargs: order.append("github-release"))
-    monkeypatch.setattr(module, "git_reset_pyprojects", lambda: order.append("reset"))
     monkeypatch.setattr(module, "restore_release_file_state", lambda _snapshot: order.append("reset"))
 
     with pytest.raises(RuntimeError, match="upload failed"):
@@ -4314,7 +4311,6 @@ def test_main_resets_release_files_only_when_publish_fails(tmp_path, monkeypatch
     )
     monkeypatch.setattr(module, "update_selected_badges", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(module, "uv_build_project", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(module, "git_reset_pyprojects", lambda: reset_calls.append("reset"))
     monkeypatch.setattr(module, "restore_release_file_state", lambda _snapshot: reset_calls.append("reset"))
 
     try:
@@ -4438,6 +4434,24 @@ def _prepare_release_rollback_case(module, tmp_path, monkeypatch, mode, after_wr
             raise RuntimeError("simulated pre-canonical failure")
         monkeypatch.setattr(module, "twine_check", fail_before_upload)
     return pyproject, original, order
+
+
+def test_initial_capture_failure_preserves_local_edits(tmp_path, monkeypatch):
+    module = _load_pypi_publish()
+    path, original, _ = _prepare_release_rollback_case(
+        module, tmp_path, monkeypatch, "early-failure", lambda _: None
+    )
+    invalid = path.parent / "README.md"
+    invalid.mkdir()
+    commands = []
+    monkeypatch.setattr(module, "run", lambda argv, **kwargs: commands.append(argv))
+
+    with pytest.raises(module.ReleaseFileConflictError, match="not a regular file"):
+        module.main()
+
+    assert commands == []
+    assert invalid.is_dir()
+    assert path.read_bytes() == original
 
 
 @pytest.mark.parametrize("mode", ["dry-run", "build-only", "early-failure"])
