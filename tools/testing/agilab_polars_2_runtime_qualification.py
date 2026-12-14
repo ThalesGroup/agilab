@@ -29,7 +29,7 @@ TEST_PATHS = (
     "test/test_app_args_form_normalization.py",
     "test/test_streamlit_args.py",
 )
-EXPECTED_VERSIONS = {"polars": "2.0.0", "pydantic": "2.14.0"}
+EXPECTED_VERSIONS = {"polars": "2.2.0", "pydantic": "2.14.0"}
 SDK_FILES = {
     "agi_env": "src/agilab/core/agi-env/src/agi_env/__init__.py",
     "agi_node.polars_worker.polars_worker": "src/agilab/core/agi-node/src/agi_node/polars_worker/polars_worker.py",
