@@ -1,4 +1,2 @@
-
- override-dependencies = [
-    "ydata-profiling; python_version < '3.14'",
- ]
+# Worker environments follow their project dependency constraints.
+override-dependencies = []

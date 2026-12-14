@@ -1456,7 +1456,13 @@ def generate_profile_report(df: Any) -> Any:
     if disabled_reason:
         st.info(disabled_reason)
         return None
-    from ydata_profiling.profile_report import ProfileReport
+    try:
+        from data_profiling import ProfileReport
+    except ModuleNotFoundError as exc:
+        if exc.name != "data_profiling":
+            raise
+        st.info("Install fg-data-profiling in the page environment to generate a statistics report.")
+        return None
 
     return ProfileReport(df, minimal=True)
 

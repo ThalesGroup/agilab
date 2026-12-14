@@ -36,12 +36,12 @@ class RetrievalChain:
 def load_adapters(*, import_module: Callable[[str], Any] = importlib.import_module) -> tuple[Any, ...]:
     """Load the explicitly declared retrieval libraries, with actionable errors."""
     try:
+        import numpy as np
+
         Document = import_module("langchain_core.documents").Document
         splitter_class = import_module("langchain_text_splitters").RecursiveCharacterTextSplitter
         embeddings_class = import_module("langchain_huggingface").HuggingFaceEmbeddings
         ollama_class = import_module("langchain_ollama").OllamaLLM
-        faiss_class = import_module("langchain_community.vectorstores").FAISS
-        docstore_class = import_module("langchain_community.docstore.in_memory").InMemoryDocstore
         faiss = import_module("faiss")
         reader_class = import_module("pypdf").PdfReader
     except ImportError as exc:
@@ -86,21 +86,42 @@ def load_adapters(*, import_module: Callable[[str], Any] = importlib.import_modu
             temperature=float(configured("UOAIC_TEMPERATURE", "0.1")),
         )
 
-    def build_vector_db(documents: list[Any], embeddings: Any, directory: str) -> Any:
-        db = faiss_class.from_documents(documents, embeddings)
+    class VectorIndex:
+        """Search a native FAISS L2 index in document insertion order."""
+
+        def __init__(self, index: Any, documents: list[Any], embeddings: Any) -> None:
+            self.index = index
+            self.documents = documents
+            self.embedding_function = embeddings
+
+        def similarity_search(self, query: str, k: int = 4) -> list[Any]:
+            if k <= 0 or not self.documents:
+                return []
+            vector = np.asarray([self.embedding_function.embed_query(query)], dtype=np.float32)
+            if vector.shape != (1, self.index.d):
+                raise ValueError("Embedding dimensions changed. Rebuild the local assistant index.")
+            _, indices = self.index.search(vector, min(k, len(self.documents)))
+            return [self.documents[i] for i in indices[0] if i >= 0]
+
+    def build_vector_db(documents: list[Any], embeddings: Any, directory: str) -> VectorIndex:
+        if not documents:
+            raise ValueError("No documents to index.")
+        vectors = np.asarray(
+            embeddings.embed_documents([doc.page_content for doc in documents]), dtype=np.float32
+        )
+        if vectors.ndim != 2 or vectors.shape[0] != len(documents) or not vectors.shape[1]:
+            raise ValueError("Expected one non-empty embedding vector per document.")
+        index = faiss.IndexFlatL2(vectors.shape[1])
+        index.add(vectors)
         target = Path(directory)
         target.mkdir(parents=True, exist_ok=True)
         records = {
-            str(index): {
-                "id": identifier,
-                "content": db.docstore.search(identifier).page_content,
-                "metadata": db.docstore.search(identifier).metadata,
-            }
-            for index, identifier in db.index_to_docstore_id.items()
+            str(i): {"id": f"doc-{i}", "content": doc.page_content, "metadata": doc.metadata}
+            for i, doc in enumerate(documents)
         }
-        faiss.write_index(db.index, str(target / "index.faiss"))
+        faiss.write_index(index, str(target / "index.faiss"))
         (target / "documents.json").write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
-        return db
+        return VectorIndex(index, documents, embeddings)
 
     def load_vector_db(directory: str, embeddings: Any) -> Any:
         target = Path(directory)
@@ -125,7 +146,7 @@ def load_adapters(*, import_module: Callable[[str], Any] = importlib.import_modu
         index = faiss.read_index(str(target / "index.faiss"))
         if set(mapping) != set(range(index.ntotal)):
             raise ValueError("Local assistant vector index and documents do not match; rebuild the index.")
-        return faiss_class(embeddings, index, docstore_class(documents), mapping)
+        return VectorIndex(index, [documents[mapping[i]] for i in range(index.ntotal)], embeddings)
 
     return (
         SimpleNamespace(create_chunks=create_chunks),

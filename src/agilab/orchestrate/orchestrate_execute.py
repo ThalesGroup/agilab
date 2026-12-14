@@ -93,17 +93,8 @@ def profile_report_disabled_reason_for_python(python_version: Any) -> str:
     version = _major_minor_python_version(python_version)
     if version is None:
         return ""
-    if version < (3, 13):
-        return (
-            f"Stats report requires Python 3.13 with ydata-profiling; "
-            f"current Python is {python_version}."
-        )
-    if version >= (3, 14):
-        return (
-            "Stats report is disabled on Python 3.14 because ydata-profiling "
-            "depends on numba, which currently supports Python <3.14. "
-            "Use Python 3.13 for this report."
-        )
+    if not (3, 12) <= version < (3, 15):
+        return f"Stats report requires Python 3.12 to 3.14 with fg-data-profiling. Current Python is {python_version}."
     return ""
 
 
@@ -1499,6 +1490,8 @@ async def render_execute_section(
                 profile_file = st.session_state.profile_report_file
                 if not profile_file.exists():
                     profile = generate_profile_report(loaded_df)
+                    if profile is None:
+                        return
                     elapsed_placeholder = st.empty()
                     elapsed_started = start_action_elapsed(
                         st.session_state,

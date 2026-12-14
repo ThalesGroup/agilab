@@ -54,15 +54,15 @@ def test_download_rejects_redirect_and_oversize(monkeypatch):
         def __enter__(self): return self
         def __exit__(self, *args): pass
         def raise_for_status(self): pass
-        def iter_content(self, _size): return [b"x"]
-    monkeypatch.setattr("requests.get", lambda *a, **kw: Response())
+        def iter_bytes(self, _size): return [b"x"]
+    monkeypatch.setattr("httpx.stream", lambda *a, **kw: Response())
     with pytest.raises(ValueError, match="HTTP 200"):
         agent._download_source("https://raw.githubusercontent.com/x")
 
     class Large(Response):
         status_code = 200
-        def iter_content(self, _size): return [b"x" * (agent.MAX_SOURCE_BYTES + 1)]
-    monkeypatch.setattr("requests.get", lambda *a, **kw: Large())
+        def iter_bytes(self, _size): return [b"x" * (agent.MAX_SOURCE_BYTES + 1)]
+    monkeypatch.setattr("httpx.stream", lambda *a, **kw: Large())
     with pytest.raises(ValueError, match="16 MiB"):
         agent._download_source("https://raw.githubusercontent.com/x")
 

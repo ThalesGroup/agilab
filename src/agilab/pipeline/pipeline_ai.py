@@ -385,9 +385,9 @@ def chat_offline(
     """Call the GPT-OSS Responses API endpoint configured for offline use."""
 
     try:
-        import requests  # type: ignore
+        import httpx  # type: ignore
     except ImportError as exc:  # pragma: no cover - optional dependency
-        st.error("`requests` is required for GPT-OSS offline mode. Install it with `pip install requests`." )
+        st.error("`httpx` is required for GPT-OSS offline mode. Install it with `pip install httpx`." )
         raise JumpToMain(exc)
 
     endpoint = _normalize_gpt_oss_endpoint(
@@ -415,12 +415,12 @@ def chat_offline(
     timeout = float(envars.get("GPT_OSS_TIMEOUT", 60))
     model_name = str(payload.get("model", ""))
     try:
-        response = requests.post(endpoint, json=payload, timeout=timeout, allow_redirects=False)
+        response = httpx.post(endpoint, json=payload, timeout=timeout, follow_redirects=False)
         if 300 <= int(getattr(response, "status_code", 200)) < 400:
-            raise requests.exceptions.RequestException("GPT-OSS endpoint redirect was refused")
+            raise httpx.HTTPError("GPT-OSS endpoint redirect was refused")
         response.raise_for_status()
         data = response.json()
-    except requests.exceptions.RequestException as exc:
+    except httpx.HTTPError as exc:
         st.error(
             "Failed to reach GPT-OSS at {endpoint}. Start it with `python -m gpt_oss.responses_api.serve --inference-backend stub --port 8000` or configure `GPT_OSS_ENDPOINT`.".format(
                 endpoint=endpoint

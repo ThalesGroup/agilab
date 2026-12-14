@@ -595,9 +595,9 @@ def test_chat_offline_success_stub_and_request_error(monkeypatch):
         def json(self):
             return self._data
 
-    fake_requests = SimpleNamespace(
-        exceptions=SimpleNamespace(RequestException=FakeRequestException),
-        post=lambda endpoint, json, timeout, allow_redirects: FakeResponse(
+    fake_httpx = SimpleNamespace(
+        HTTPError=FakeRequestException,
+        post=lambda endpoint, json, timeout, follow_redirects: FakeResponse(
             {
                 "output": [
                     {
@@ -608,21 +608,21 @@ def test_chat_offline_success_stub_and_request_error(monkeypatch):
             }
         ),
     )
-    monkeypatch.setitem(sys.modules, "requests", fake_requests)
+    monkeypatch.setitem(sys.modules, "httpx", fake_httpx)
 
     text, model = pipeline_ai.chat_offline("question", [], {"GPT_OSS_MODEL": "gpt-oss-mini"})
     assert text == "print('ok')"
     assert model == "gpt-oss-mini"
 
     fake_st.session_state["gpt_oss_backend_active"] = "stub"
-    fake_requests.post = lambda endpoint, json, timeout, allow_redirects: FakeResponse({"output": []})
+    fake_httpx.post = lambda endpoint, json, timeout, follow_redirects: FakeResponse({"output": []})
     text, _model = pipeline_ai.chat_offline("smooth column", [], {"GPT_OSS_MODEL": "gpt-oss-mini"})
     assert "stub backend" in text
 
-    def failing_post(endpoint, json, timeout, allow_redirects):
+    def failing_post(endpoint, json, timeout, follow_redirects):
         raise FakeRequestException("offline")
 
-    fake_requests.post = failing_post
+    fake_httpx.post = failing_post
     with pytest.raises(RuntimeError):
         pipeline_ai.chat_offline("question", [], {"GPT_OSS_MODEL": "gpt-oss-mini"})
     assert any("Failed to reach GPT-OSS" in msg for msg in errors)
@@ -643,11 +643,11 @@ def test_chat_offline_handles_invalid_json_payload(monkeypatch):
         def json(self):
             raise ValueError("bad json")
 
-    fake_requests = SimpleNamespace(
-        exceptions=SimpleNamespace(RequestException=FakeRequestException),
-        post=lambda endpoint, json, timeout, allow_redirects: FakeResponse(),
+    fake_httpx = SimpleNamespace(
+        HTTPError=FakeRequestException,
+        post=lambda endpoint, json, timeout, follow_redirects: FakeResponse(),
     )
-    monkeypatch.setitem(sys.modules, "requests", fake_requests)
+    monkeypatch.setitem(sys.modules, "httpx", fake_httpx)
 
     with pytest.raises(RuntimeError):
         pipeline_ai.chat_offline("question", [], {"GPT_OSS_MODEL": "gpt-oss-mini"})
@@ -3873,22 +3873,22 @@ def test_pipeline_ai_helper_edges_cover_blank_roles_and_cwd_fallback(monkeypatch
     assert resolved == (tmp_path / "docs" / "manual.pdf").resolve()
 
 
-def test_chat_offline_reports_missing_requests_dependency(monkeypatch):
+def test_chat_offline_reports_missing_httpx_dependency(monkeypatch):
     errors: list[str] = []
     fake_st = SimpleNamespace(session_state={}, error=lambda message: errors.append(str(message)))
     monkeypatch.setattr(pipeline_ai, "st", fake_st)
     original_import = __import__
 
     def _patched_import(name, globals=None, locals=None, fromlist=(), level=0):
-        if name == "requests":
-            raise ImportError("missing requests")
+        if name == "httpx":
+            raise ImportError("missing httpx")
         return original_import(name, globals, locals, fromlist, level)
 
     with patch("builtins.__import__", _patched_import):
         with pytest.raises(RuntimeError):
             pipeline_ai.chat_offline("question", [], {"GPT_OSS_MODEL": "gpt-oss-mini"})
 
-    assert any("`requests` is required" in message for message in errors)
+    assert any("`httpx` is required" in message for message in errors)
 
 
 def test_universal_offline_controls_rebuild_requires_data_and_handles_jump(monkeypatch, tmp_path):
@@ -4238,9 +4238,9 @@ def test_chat_offline_uses_instructions_and_response_object(monkeypatch):
         def json(self):
             return {"output": [{"type": "message", "content": [{"text": "ignored"}]}]}
 
-    fake_requests = ModuleType("requests")
-    fake_requests.exceptions = SimpleNamespace(RequestException=RuntimeError)
-    fake_requests.post = lambda endpoint, json=None, timeout=None, allow_redirects=None: captured.update(  # type: ignore[attr-defined]
+    fake_httpx = ModuleType("httpx")
+    fake_httpx.HTTPError = RuntimeError
+    fake_httpx.post = lambda endpoint, json=None, timeout=None, follow_redirects=None: captured.update(  # type: ignore[attr-defined]
         {"endpoint": endpoint, "payload": json, "timeout": timeout}
     ) or _FakeResponse()
 
@@ -4252,7 +4252,7 @@ def test_chat_offline_uses_instructions_and_response_object(monkeypatch):
             return SimpleNamespace(output_text="```python\nprint(7)\n```")
 
     fake_types.ResponseObject = ResponseObject
-    monkeypatch.setitem(sys.modules, "requests", fake_requests)
+    monkeypatch.setitem(sys.modules, "httpx", fake_httpx)
     monkeypatch.setitem(sys.modules, "gpt_oss", ModuleType("gpt_oss"))
     monkeypatch.setitem(sys.modules, "gpt_oss.responses_api", ModuleType("gpt_oss.responses_api"))
     monkeypatch.setitem(sys.modules, "gpt_oss.responses_api.types", fake_types)
@@ -4287,9 +4287,9 @@ def test_chat_offline_falls_back_to_plain_dict_output(monkeypatch):
                 ]
             }
 
-    fake_requests = ModuleType("requests")
-    fake_requests.exceptions = SimpleNamespace(RequestException=RuntimeError)
-    fake_requests.post = lambda endpoint, json=None, timeout=None, allow_redirects=None: captured.update(  # type: ignore[attr-defined]
+    fake_httpx = ModuleType("httpx")
+    fake_httpx.HTTPError = RuntimeError
+    fake_httpx.post = lambda endpoint, json=None, timeout=None, follow_redirects=None: captured.update(  # type: ignore[attr-defined]
         {"endpoint": endpoint, "payload": json, "timeout": timeout}
     ) or _FakeResponse()
 
@@ -4301,7 +4301,7 @@ def test_chat_offline_falls_back_to_plain_dict_output(monkeypatch):
             raise ValueError("unsupported response shape")
 
     fake_types.ResponseObject = ResponseObject
-    monkeypatch.setitem(sys.modules, "requests", fake_requests)
+    monkeypatch.setitem(sys.modules, "httpx", fake_httpx)
     monkeypatch.setitem(sys.modules, "gpt_oss", ModuleType("gpt_oss"))
     monkeypatch.setitem(sys.modules, "gpt_oss.responses_api", ModuleType("gpt_oss.responses_api"))
     monkeypatch.setitem(sys.modules, "gpt_oss.responses_api.types", fake_types)

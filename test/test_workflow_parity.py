@@ -272,9 +272,9 @@ def test_profile_commands_cover_expected_coverage_and_docs_contracts() -> None:
     assert "--import-mode=importlib" in combined_run.argv
     assert "--data-file=.coverage.agi-core-combined" in combined_run.argv
     assert "--source=agi_node,agi_cluster" in combined_run.argv
-    assert _has_with_dependency(combined_run.argv, "fastparquet")
-    assert _has_with_dependency(combined_node_xml.argv, "fastparquet")
-    assert _has_with_dependency(combined_cluster_xml.argv, "fastparquet")
+    assert _has_with_dependency(combined_run.argv, "pyarrow")
+    assert _has_with_dependency(combined_node_xml.argv, "pyarrow")
+    assert _has_with_dependency(combined_cluster_xml.argv, "pyarrow")
     assert "pytest" in combined_run.argv
     assert combined_node_xml.timeout_seconds == 5 * 60
     assert "--rcfile=.coveragerc.agi-core" in combined_node_xml.argv
@@ -294,7 +294,7 @@ def test_profile_commands_cover_expected_coverage_and_docs_contracts() -> None:
     assert "--cov=agi_node" in agi_node.argv
     assert "--import-mode=importlib" in agi_node.argv
     assert "coverage-agi-node.xml" in " ".join(agi_node.argv)
-    assert _has_with_dependency(agi_node.argv, "fastparquet")
+    assert _has_with_dependency(agi_node.argv, "pyarrow")
     assert agi_node.argv[-1] == "src/agilab/core/test"
 
     assert agi_cluster.timeout_seconds == 20 * 60
@@ -302,7 +302,7 @@ def test_profile_commands_cover_expected_coverage_and_docs_contracts() -> None:
     assert "--cov=agi_cluster" in agi_cluster.argv
     assert "--import-mode=importlib" in agi_cluster.argv
     assert "coverage-agi-cluster.xml" in " ".join(agi_cluster.argv)
-    assert _has_with_dependency(agi_cluster.argv, "fastparquet")
+    assert _has_with_dependency(agi_cluster.argv, "pyarrow")
     assert agi_cluster.argv[-2:] == [
         "src/agilab/core/test",
         "src/agilab/core/agi-cluster/test",

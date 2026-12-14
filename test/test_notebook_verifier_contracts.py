@@ -13,9 +13,9 @@ from agilab.agent_runtime import notebook_verifier, notebook_workflow_verifier
 
 
 def _workflow(project, source, **stage):
-    import toml
+    import tomli_w
     (project / "lab_stages.toml").write_text(
-        toml.dumps({"demo": [{"C": source, **stage}]}), encoding="utf-8")
+        tomli_w.dumps({"demo": [{"C": source, **stage}]}), encoding="utf-8")
 
 
 def _verify_workflow(project):

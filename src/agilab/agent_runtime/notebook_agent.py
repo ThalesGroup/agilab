@@ -107,14 +107,15 @@ def pinned_notebook_url(url: str) -> tuple[str, dict]:
 
 
 def _download_source(url: str) -> bytes:
-    import requests
+    import httpx
 
-    with requests.get(url, timeout=(10, 60), stream=True, allow_redirects=False) as response:
-        response.raise_for_status()
+    with httpx.stream("GET", url, timeout=httpx.Timeout(60, connect=10), follow_redirects=False) as response:
+        if response.status_code >= 400:
+            response.raise_for_status()
         if response.status_code != 200:
             raise ValueError("Notebook source must return HTTP 200 without redirects")
         data = bytearray()
-        for chunk in response.iter_content(65536):
+        for chunk in response.iter_bytes(65536):
             data.extend(chunk)
             if len(data) > MAX_SOURCE_BYTES:
                 raise ValueError("Source exceeds the 16 MiB demo limit")

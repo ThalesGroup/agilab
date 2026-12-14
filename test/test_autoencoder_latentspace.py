@@ -15,75 +15,6 @@ MODULE_PATH = Path(
     "src/agilab/apps-pages/autoencoder_latentspace/src/autoencoder_latentspace/autoencoder_latentspace.py"
 )
 
-BARVIZ_STUB = """
-from types import SimpleNamespace
-
-
-class Attributes:
-    def __init__(self, attrs=None, defaults=None):
-        attrs = attrs or {}
-        self.renderer = attrs.get("renderer", "streamlit")
-        self.width = attrs.get("width", 640)
-        self.height = attrs.get("height", 480)
-        self.save_scale = attrs.get("save_scale", 1)
-        self.markers_colormap = attrs.get("markers_colormap", {"cmax": None})
-        self.lines_colormap = attrs.get("lines_colormap", {"cmax": None})
-        self.lines_visible = attrs.get("lines_visible", True)
-        self.markers_size = attrs.get("markers_size", None)
-        self.markers_opacity = attrs.get("markers_opacity", None)
-        self.markers_border_width = attrs.get("markers_border_width", None)
-        self.text_size = attrs.get("text_size", None)
-
-
-class _SimplexBase:
-    def __init__(self, points=None, name="unknown", colors=None, labels=None, attrs=None):
-        self.points = points
-        self.name = name
-        self.colors = colors or []
-        self.labels = labels or []
-        self.nbp = len(points) if points is not None else 0
-        self.attrs = Attributes(attrs or {}, {})
-
-    def get_skeleton(self):
-        return "skeleton"
-
-
-class Simplex(_SimplexBase):
-    version = "1.0"
-    _attributes_default = {}
-
-
-class Collection:
-    def __init__(self, points, labels, colors=None):
-        self.points = points
-        self.labels = labels
-        self.colors = colors
-        self.attrs = SimpleNamespace(
-            markers_colormap={},
-            markers_opacity=None,
-            markers_size=None,
-            markers_border_width=None,
-        )
-
-
-class Scrawler:
-    def __init__(self, simplex):
-        self.simplex = simplex
-
-    def _trace_collection(self, item):
-        return [item]
-
-    def _get_layout(self):
-        return {"title": "layout"}
-
-    def update_center(self, observed_point):
-        self.observed_point = observed_point
-
-    def plot_save(self, save_as):
-        self.saved_path = save_as
-"""
-
-
 class _State(dict):
     def __getattr__(self, item):
         try:
@@ -96,8 +27,6 @@ class _State(dict):
 
 
 def _load_module():
-    fake_barviz = ModuleType("barviz")
-    exec(BARVIZ_STUB, fake_barviz.__dict__)
     fake_streamlit = ModuleType("streamlit")
 
     def identity_decorator(func=None, **_kwargs):
@@ -111,16 +40,9 @@ def _load_module():
     spec = importlib.util.spec_from_file_location("autoencoder_latentspace_test_module", MODULE_PATH)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    with patch.dict(sys.modules, {"barviz": fake_barviz, "streamlit": fake_streamlit}):
+    with patch.dict(sys.modules, {"streamlit": fake_streamlit}):
         spec.loader.exec_module(module)
     return module
-
-
-def _seed_fake_page_deps(monkeypatch, tmp_path: Path) -> None:
-    fake_root = tmp_path / "fake_page_deps"
-    fake_root.mkdir(parents=True, exist_ok=True)
-    (fake_root / "barviz.py").write_text(BARVIZ_STUB, encoding="utf-8")
-    monkeypatch.syspath_prepend(str(fake_root))
 
 
 def test_update_datadir_clears_selected_file_state(monkeypatch) -> None:
@@ -180,18 +102,6 @@ def test_autoencoder_latentspace_ensure_repo_on_path_adds_src_and_repo(monkeypat
 def test_lazy_import_helpers_and_normalize_data(monkeypatch) -> None:
     module = _load_module()
 
-    fake_plotly = ModuleType("plotly")
-    fake_plotly.__path__ = []  # type: ignore[attr-defined]
-    fake_graph_objects = ModuleType("plotly.graph_objects")
-    fake_graph_objects.Figure = type("Figure", (), {})
-    fake_plotly.graph_objects = fake_graph_objects
-
-    fake_barviz = ModuleType("barviz")
-    fake_barviz.Simplex = type("Simplex", (), {})
-    fake_barviz.Collection = type("Collection", (), {})
-    fake_barviz.Scrawler = type("Scrawler", (), {})
-    fake_barviz.Attributes = type("Attributes", (), {})
-
     fake_sklearn = ModuleType("sklearn")
     fake_sklearn.__path__ = []  # type: ignore[attr-defined]
     fake_sklearn_model_selection = ModuleType("sklearn.model_selection")
@@ -209,22 +119,11 @@ def test_lazy_import_helpers_and_normalize_data(monkeypatch) -> None:
     with patch.dict(
         sys.modules,
         {
-            "plotly": fake_plotly,
-            "plotly.graph_objects": fake_graph_objects,
-            "barviz": fake_barviz,
             "sklearn": fake_sklearn,
             "sklearn.model_selection": fake_sklearn_model_selection,
             "sklearn.preprocessing": fake_sklearn_preprocessing,
         },
     ):
-        go = module.lazy_import_plotly()
-        assert go is fake_graph_objects
-        assert module.lazy_import_barviz() == (
-            fake_barviz.Simplex,
-            fake_barviz.Collection,
-            fake_barviz.Scrawler,
-            fake_barviz.Attributes,
-        )
         assert module.lazy_import_sklearn() == (
             fake_sklearn_model_selection.train_test_split,
             _StandardScaler,
@@ -234,48 +133,6 @@ def test_lazy_import_helpers_and_normalize_data(monkeypatch) -> None:
         normalized = module.__normalize_data(df)
 
     assert normalized.equals(pd.DataFrame({"x": [1.0, 0.0], "y": [2.0, 4.0]}))
-
-
-def test_modified_simplex_and_scrawler_helpers(monkeypatch) -> None:
-    module = _load_module()
-    simplex = module.ModifiedSimplex(n_points=4, name="demo")
-
-    assert simplex.points.shape == (4, 3)
-    assert simplex.labels == ["P0", "P1", "P2", "P3"]
-    assert simplex.colors == [0, 1, 2, 3]
-    assert simplex.attrs.markers_colormap["cmax"] == 3
-    assert simplex.attrs.lines_colormap["cmax"] == 3
-
-    charts: list[tuple[object, dict, str]] = []
-    centers: list[tuple[int, int, int]] = []
-    saved: list[str] = []
-    scrawler = module.ModifiedScrawler.__new__(module.ModifiedScrawler)
-    scrawler.simplex = module.Simplex(
-        points=np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]),
-        name="demo",
-        attrs={"renderer": "plotly"},
-    )
-
-    monkeypatch.setattr(
-        scrawler,
-        "_trace_collection",
-        lambda item: [module.lazy_import_plotly().Scatter(x=[0], y=[0], name=str(item))],
-    )
-    monkeypatch.setattr(scrawler, "_get_layout", lambda: {"title": "demo"})
-    monkeypatch.setattr(scrawler, "update_center", lambda observed_point: centers.append(observed_point))
-    monkeypatch.setattr(scrawler, "plot_save", lambda save_as: saved.append(save_as))
-    monkeypatch.setattr(
-        module,
-        "st",
-        SimpleNamespace(plotly_chart=lambda fig, config=None, renderer=None: charts.append((fig, config, renderer))),
-    )
-
-    scrawler.plot("payload", save_as="figure.svg", observed_point=(1, 2, 3), format="svg")
-
-    assert centers == [(1, 2, 3)]
-    assert saved == ["figure.svg"]
-    assert charts[0][1]["toImageButtonOptions"]["format"] == "svg"
-    assert charts[0][2] == "plotly"
 
 
 @pytest.mark.parametrize("latent_dim", [2, 3])
@@ -306,46 +163,21 @@ def test_bary_visualisation_supports_color_and_plain_modes(monkeypatch, label_dt
         def fit_transform(self, data):
             return data
 
-    class FakeCollection:
-        def __init__(self, points, labels, colors=None):
-            self.points = points
-            self.labels = labels
-            self.colors = colors
-            self.attrs = SimpleNamespace(
-                markers_colormap={},
-                markers_opacity=None,
-                markers_size=None,
-                markers_border_width=None,
-            )
-
+    from plotly.graph_objects import Scatter3d
+    jet = Scatter3d(marker_colorscale="Jet").marker.colorscale
+    blues = Scatter3d(marker_colorscale="Blues").marker.colorscale
     plotted: list[tuple[object, str]] = []
     tables: list[object] = []
     writes: list[object] = []
     markdowns: list[str] = []
 
-    class FakeSimplex:
-        def __init__(self, n_points, name, labels):
-            self.attrs = SimpleNamespace(
-                lines_visible=True,
-                markers_size=None,
-                markers_colormap={},
-                width=None,
-                height=None,
-                text_size=None,
-            )
-            self.labels = labels
-
-        def plot(self, collection, format="png"):
-            plotted.append((collection, format))
-
-    monkeypatch.setattr(module, "Collection", FakeCollection)
-    monkeypatch.setattr(module, "ModifiedSimplex", FakeSimplex)
     monkeypatch.setattr(module, "lazy_import_sklearn", lambda: (object(), _StandardScaler))
     monkeypatch.setattr(
         module,
         "st",
         SimpleNamespace(
             selectbox=lambda label, options, **kwargs: list(options)[0],
+            plotly_chart=lambda fig, config: plotted.append((fig.data[1].marker, config["toImageButtonOptions"]["format"])),
             markdown=markdowns.append,
             table=lambda data: tables.append(data),
             write=lambda value: writes.append(value),
@@ -357,21 +189,21 @@ def test_bary_visualisation_supports_color_and_plain_modes(monkeypatch, label_dt
     module.__bary_visualisation(df, df.copy(), "label", "demo", "png", color_data=color_data)
 
     assert plotted[-1][1] == "png"
-    assert plotted[-1][0].attrs.markers_colormap["colorscale"] == "Jet"
-    assert plotted[-1][0].attrs.markers_colormap["cmin"] == 0
-    assert plotted[-1][0].attrs.markers_colormap["cmax"] == 1
+    assert plotted[-1][0]["colorscale"] == jet
+    assert plotted[-1][0]["cmin"] == 0
+    assert plotted[-1][0]["cmax"] == 1
     assert markdowns[-1] == "**label:** alpha"
     assert isinstance(writes[-1], pd.DataFrame)
 
     plotted.clear()
     module.__bary_visualisation(df, df.copy(), "label", "demo", "svg", color_data=None)
     assert plotted[-1][1] == "svg"
-    assert plotted[-1][0].attrs.markers_colormap["colorscale"] == ["blue", "blue"]
+    assert plotted[-1][0]["color"] == "blue"
 
     plotted.clear()
     numeric_color_data = pd.Series([1.0, 2.0])
     module.__bary_visualisation(df, df.copy(), "label", "demo", "png", color_data=numeric_color_data)
-    assert plotted[-1][0].attrs.markers_colormap["colorscale"] == "Blues"
+    assert plotted[-1][0]["colorscale"] == blues
 
 
 def test_page_handles_missing_and_empty_data(monkeypatch, tmp_path: Path) -> None:
@@ -799,7 +631,6 @@ def test_main_resets_page_state_when_active_app_changes(monkeypatch, tmp_path: P
 def test_autoencoder_latentspace_smoke_renders(
     tmp_path: Path, monkeypatch, create_temp_app_project, run_page_app_test
 ) -> None:
-    _seed_fake_page_deps(monkeypatch, tmp_path)
     data_dir = tmp_path / "autoencoder-data"
     data_dir.mkdir()
     (data_dir / "empty.csv").write_text("x,y\n", encoding="utf-8")

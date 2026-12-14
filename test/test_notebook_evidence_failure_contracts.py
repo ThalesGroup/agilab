@@ -43,13 +43,14 @@ def test_download_refuses_redirects_and_stream_overflow(monkeypatch, status, chu
     response.__enter__ = Mock(return_value=response)
     response.__exit__ = Mock(return_value=False)
     response.status_code = status
-    response.iter_content.return_value = chunks
+    response.iter_bytes.return_value = chunks
     get = Mock(return_value=response)
-    monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(get=get))
+    import httpx
+    monkeypatch.setattr(httpx, "stream", get)
     monkeypatch.setattr(notebook, "MAX_SOURCE_BYTES", 5)
     with pytest.raises(ValueError, match=error):
         notebook._download_source("https://raw.githubusercontent.com/owner/repo/hash/a.ipynb")
-    assert get.call_args.kwargs == {"timeout": (10, 60), "stream": True, "allow_redirects": False}
+    assert get.call_args.kwargs == {"timeout": httpx.Timeout(60, connect=10), "follow_redirects": False}
     response.__exit__.assert_called_once()
 
 

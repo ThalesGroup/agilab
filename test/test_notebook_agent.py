@@ -135,24 +135,25 @@ def test_verifier_rejects_non_learning_models(tmp_path, monkeypatch):
     (302, [], "without redirects"), (200, [b"123", b"456"], "16 MiB"),
 ])
 def test_source_download_rejects_redirects_and_oversized_streams(monkeypatch, status, chunks, message):
-    import requests
+    import httpx
     class Response:
         status_code = status
         def __enter__(self): return self
         def __exit__(self, *args): pass
         def raise_for_status(self): pass
-        def iter_content(self, size):
+        def iter_bytes(self, size):
             assert size == 65536
             return iter(chunks)
     calls = []
-    def get(url, **kwargs):
+    def get(method, url, **kwargs):
+        assert method == "GET"
         calls.append((url, kwargs))
         return Response()
-    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(httpx, "stream", get)
     monkeypatch.setattr(demo, "MAX_SOURCE_BYTES", 5)
     with pytest.raises(ValueError, match=message):
         demo._download_source("https://example.invalid/notebook")
-    assert calls[0][1] == {"timeout": (10,60), "stream":True, "allow_redirects":False}
+    assert calls[0][1] == {"timeout": httpx.Timeout(60, connect=10), "follow_redirects": False}
 
 
 def test_curated_source_retains_license_and_never_executes_cells(tmp_path, monkeypatch):
