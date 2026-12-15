@@ -40,6 +40,7 @@ STATIC_AGI_GUI_CHUNKS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "src/agilab/core/test/test_worker_pool_support.py",
             "src/agilab/lib/agi-web/test",
             "test/test_action_execution.py",
+            "test/test_agent_campaign.py",
             "test/test_agent_config_and_capabilities.py",
             "test/test_agent_experiment.py",
             "test/test_agent_tasks.py",
