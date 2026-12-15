@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-15T12:07:25Z",
+  "generated_at_utc": "2026-12-15T12:31:36Z",
   "schema": "agilab.capabilities.v1",
   "schema_version": 1,
   "generated_by": {
@@ -22,7 +22,7 @@
     "package_count": 39,
     "public_app_count": 14,
     "agent_skill_count": 33,
-    "evidence_schema_count": 339,
+    "evidence_schema_count": 344,
     "catalog_file_count": 12
   },
   "cli_commands": [
@@ -1048,6 +1048,36 @@
   ],
   "evidence_schemas": [
     {
+      "schema": "agilab.agent_campaign.v1",
+      "sources": [
+        "src/agilab/agent_runtime/campaign.py"
+      ]
+    },
+    {
+      "schema": "agilab.agent_campaign_export.v1",
+      "sources": [
+        "src/agilab/agent_runtime/campaign.py"
+      ]
+    },
+    {
+      "schema": "agilab.agent_campaign_list.v1",
+      "sources": [
+        "src/agilab/agent_runtime/campaign.py"
+      ]
+    },
+    {
+      "schema": "agilab.agent_campaign_notebook.v1",
+      "sources": [
+        "src/agilab/agent_runtime/campaign.py"
+      ]
+    },
+    {
+      "schema": "agilab.agent_campaign_report.v1",
+      "sources": [
+        "src/agilab/agent_runtime/campaign.py"
+      ]
+    },
+    {
       "schema": "agilab.agent_commit_provenance.v1",
       "sources": [
         "docs/source/agent-workflows.rst",
@@ -1109,6 +1139,7 @@
     {
       "schema": "agilab.agent_experiment_acceptance.v1",
       "sources": [
+        "docs/source/agent-workflows.rst",
         "src/agilab/agent_runtime/experiment.py",
         "src/agilab/resources/agent_experiment/grader.py",
         "tools/agent_context/benchmark_fixture/grader.py"
@@ -1651,7 +1682,9 @@
     {
       "schema": "agilab.eval_score.v1",
       "sources": [
-        "src/agilab/evidence/evaluation.py"
+        "docs/source/agent-workflows.rst",
+        "src/agilab/evidence/evaluation.py",
+        "src/agilab/resources/agent_experiment/grader.py"
       ]
     },
     {

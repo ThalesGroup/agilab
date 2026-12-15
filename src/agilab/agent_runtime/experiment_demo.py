@@ -14,20 +14,24 @@ def demo_source() -> Path:
     return Path(__file__).resolve().parents[1] / "resources" / "agent_experiment"
 
 
+def prepare_variant(output: Path, variant: str, *, metric: dict | None = None):
+    return prepare_experiment(
+        source_root=demo_source(),
+        output_dir=output,
+        files=[f"{variant}.py", "grader.py", "inputs.json"],
+        entrypoint=f"{variant}.py",
+        grader="grader.py",
+        outputs=["result.json"],
+        checks=["finite_mean", "missing_values_excluded"],
+        metric=metric,
+    )
+
+
 def run_demo(output: Path) -> dict:
-    source = demo_source()
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     for variant in ("baseline", "candidate"):
-        prepare_experiment(
-            source_root=source,
-            output_dir=output / variant,
-            files=[f"{variant}.py", "grader.py", "inputs.json"],
-            entrypoint=f"{variant}.py",
-            grader="grader.py",
-            outputs=["result.json"],
-            checks=["finite_mean", "missing_values_excluded"],
-        )
+        prepare_variant(output / variant, variant)
         execute_experiment(output / variant, attempt_id="pilot")
     comparison = compare_experiments(
         baseline_root=output / "baseline",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -19,7 +20,14 @@ def validate_schema(
         "null": type(None),
     }
     kinds = kind if isinstance(kind, list) else [kind]
-    if kind is not None and not any(type(value) is expected.get(k) for k in kinds):
+    if kind is not None and not any(
+        type(value) is expected.get(k)
+        or (
+            k == "number"
+            and (type(value) is int or (type(value) is float and math.isfinite(value)))
+        )
+        for k in kinds
+    ):
         raise ValueError(f"{path} must have type {kind}")
     if "enum" in schema and value not in schema["enum"]:
         raise ValueError(f"{path} is not an allowed value")
@@ -36,6 +44,8 @@ def validate_schema(
             elif isinstance(schema.get("additionalProperties"), dict):
                 validate_schema(item, schema["additionalProperties"], f"{path}.{key}")
     if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            raise ValueError(f"{path} requires more items")
         if len(value) > schema.get("maxItems", len(value)):
             raise ValueError(f"{path} exceeds maxItems")
         for index, item in enumerate(value):

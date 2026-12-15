@@ -19,6 +19,11 @@ import tomllib
 from agi_env.app_provider_registry import app_name_aliases
 from agi_env.app_settings_support import read_app_settings
 
+from agilab.notebooks.notebook_cells import (
+    _with_cell_id as _with_cell_id,
+    code_cell as _code_cell,
+    markdown_cell as _markdown_cell,
+)
 from agilab.notebooks.notebook_helper_cell import SDK_WORKER_DEPLOYMENT_HANDOFF, _helper_cell
 
 from agilab.ui.page_bundle_registry import discover_page_bundle
@@ -1333,35 +1338,6 @@ def _cell_id(*parts: Any) -> str:
     normalized = "".join(char if char.isalnum() else "-" for char in raw)
     normalized = "-".join(part for part in normalized.split("-") if part)
     return (normalized or "agilab-cell")[:64]
-
-
-def _with_cell_id(cell: dict[str, Any], cell_id: str | None) -> dict[str, Any]:
-    if cell_id:
-        cell["id"] = cell_id
-    return cell
-
-
-def _markdown_cell(text: str, *, cell_id: str | None = None) -> dict[str, Any]:
-    return _with_cell_id({
-        "cell_type": "markdown",
-        "metadata": {},
-        "source": [line if line.endswith("\n") else line + "\n" for line in text.splitlines()],
-    }, cell_id)
-
-
-def _code_cell(
-    code: str,
-    *,
-    metadata: Mapping[str, Any] | None = None,
-    cell_id: str | None = None,
-) -> dict[str, Any]:
-    return _with_cell_id({
-        "cell_type": "code",
-        "execution_count": None,
-        "metadata": dict(metadata or {}),
-        "outputs": [],
-        "source": code.splitlines(keepends=True),
-    }, cell_id)
 
 
 def notebook_export_manifest_path(notebook_path: str | Path) -> Path:
