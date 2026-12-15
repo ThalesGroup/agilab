@@ -1097,3 +1097,40 @@ def test_malformed_recorded_artifact_digest_cannot_verify(
     payload["artifacts"][1]["sha256"] = digest
     path.write_text(json.dumps(payload))
     assert module.verify_manifest(path)["status"] == "fail"
+
+
+@pytest.mark.parametrize("pack", [False, True])
+def test_manifest_replaced_after_read_keeps_one_snapshot(tmp_path, monkeypatch, pack):
+    import hashlib
+
+    module = _load_module()
+    path = _write_run_manifest(tmp_path)
+    original = path.read_bytes()
+    digest = hashlib.sha256(original).hexdigest()
+    read_bytes = Path.read_bytes
+    reads = []
+
+    def replace_after_read(source):
+        data = read_bytes(source)
+        if source == path:
+            reads.append(source)
+            source.write_bytes(b'{"status":"fail"}')
+        return data
+
+    monkeypatch.setattr(Path, "read_bytes", replace_after_read)
+    if pack:
+        out = tmp_path / "pack"
+        module.write_proof_pack(path, out)
+        assert (out / module.RUN_MANIFEST_SNAPSHOT_FILENAME).read_bytes() == original
+        for filename in (
+            module.PROOF_PACK_FILENAME, module.OPENLINEAGE_FILENAME, module.RO_CRATE_FILENAME,
+            module.OTEL_TRACE_FILENAME, module.METADATA_ENTRY_FILENAME, module.MODEL_CARD_FILENAME,
+        ):
+            assert digest in (out / filename).read_text(encoding="utf-8")
+        report = json.loads((out / module.VERIFY_REPORT_FILENAME).read_text(encoding="utf-8"))
+    else:
+        report = module.verify_manifest(path)
+    assert reads == [path]
+    assert report["status"] == "pass"
+    assert report["manifest_sha256"] == digest
+    assert report["artifacts"][0]["observed_sha256"] == digest
