@@ -494,7 +494,8 @@ jobs:
         if: needs.release-plan.outputs.pypi_publish_selected == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/release/dependency_review.py "$GITHUB_SHA"
+          MAINTENANCE_BASE_TAG: ${{ github.event.inputs.maintenance_base_tag || '' }}
+        run: python3 tools/release/dependency_review.py "$GITHUB_SHA" "$MAINTENANCE_BASE_TAG"
       - name: Record approved release boundary
         run: echo "Release publication evidence approved for ${GITHUB_REF_NAME}."
 

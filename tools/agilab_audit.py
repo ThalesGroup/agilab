@@ -14,11 +14,11 @@ from typing import Any, Sequence
 
 try:
     from pypi_project_preflight import build_report as pypi_preflight_report
-    from release.release_tag_guard import validate_release_tag
+    from release.release_tag_guard import is_release_version_tag, validate_release_tag
     from release_plan import impacted_release_package_names
 except ModuleNotFoundError:  # pragma: no cover - used when imported as tools.*
     from tools.pypi_project_preflight import build_report as pypi_preflight_report
-    from tools.release.release_tag_guard import validate_release_tag
+    from tools.release.release_tag_guard import is_release_version_tag, validate_release_tag
     from tools.release_plan import impacted_release_package_names
 
 
@@ -88,7 +88,7 @@ def _maintenance_release_ref(
     path: Path, base_tag: str, head: str, package_names: Sequence[str]
 ) -> str:
     """Bind the publish checkout to a reviewed maintenance line."""
-    if not re.fullmatch(r"v[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(?:_[0-9]+)?(?:-[0-9]+)?", base_tag):
+    if not is_release_version_tag(base_tag):
         raise ValueError("Maintenance publication requires a published version tag as its base.")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     release_tag = os.environ.get("GITHUB_REF_NAME", "")
