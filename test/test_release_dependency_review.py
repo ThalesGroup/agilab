@@ -29,6 +29,8 @@ def queue(monkeypatch):
     data = {"open": [], "closed": [], "decisions": {}}
 
     def api(path):
+        if path.startswith("git/matching-refs/"):
+            return []
         if path == "releases/latest":
             return {"tag_name": TAG, "published_at": "2026-12-11T12:00:00Z"}
         return data["open" if "state=open" in path else "closed"]
@@ -119,3 +121,69 @@ def test_release_boundaries():
     assert "pull-requests: read" in approval
     assert "persist-credentials: false" in approval
     assert script + ' "$GITHUB_SHA"' in approval
+
+
+@pytest.mark.parametrize("tag", ["v2026.12.08-4", "v2026.10.10_1-3", "v2026.10.10_1"])
+def test_historical_stable_versions(queue, monkeypatch, tag):
+    original = guard.api
+
+    def api(path):
+        result = original(path)
+        if path == "releases/latest":
+            result["tag_name"] = tag
+        return result
+
+    monkeypatch.setattr(guard, "api", api)
+    guard.review()
+
+
+@pytest.mark.parametrize("base", [None, TAG])
+def test_maintenance_reviews_only_its_own_queue(queue, monkeypatch, base):
+    branch = "maintenance/2026.12.11-security"
+    tip = {"ref": f"refs/heads/{branch}", "object": {"sha": HEAD}}
+    release = dict(
+        tag_name=TAG, published_at="2026-12-11T12:00:00Z", draft=False, prerelease=False
+    )
+    responses = {
+        "git/matching-refs/heads/maintenance/": [tip],
+        f"git/ref/heads/{branch}": tip,
+        f"compare/main...{HEAD}?per_page=1": {"status": "diverged"},
+        f"compare/{TAG}...{HEAD}?per_page=1": {"status": "ahead"},
+        f"releases/tags/{TAG}": release,
+    }
+
+    def api(path):
+        if path.startswith("pulls?"):
+            assert path.startswith(f"pulls?base={branch}&")
+            return queue["open"] if "state=open" in path else []
+        return responses[path]
+
+    monkeypatch.setattr(guard, "api", api)
+    guard.review(maintenance_base=base)
+    queue["open"] = [update(1400)]
+    with pytest.raises(ValueError, match="#1400"):
+        guard.review(maintenance_base=base)
+    responses[f"compare/{TAG}...{HEAD}?per_page=1"]["status"] = "diverged"
+    with pytest.raises(ValueError, match="descend"):
+        guard.review(maintenance_base=base)
+    release["draft"] = True
+    with pytest.raises(ValueError, match="published stable"):
+        guard.review(maintenance_base=base)
+    responses[f"git/ref/heads/{branch}"] = {"object": {"sha": MERGE}}
+    with pytest.raises(ValueError, match="current"):
+        guard.review(maintenance_base=base)
+
+
+def test_explicit_main_never_discovers_maintenance(queue, monkeypatch):
+    original = guard.api
+
+    def api(path):
+        assert not path.startswith("git/")
+        return original(path)
+
+    monkeypatch.setattr(guard, "api", api)
+    queue["open"] = [update(1314)]
+    with pytest.raises(ValueError, match="#1314"):
+        guard.review(maintenance_base="")
+    with pytest.raises(ValueError, match="Invalid maintenance"):
+        guard.review(maintenance_base="v1..3")

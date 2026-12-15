@@ -9,6 +9,11 @@ import subprocess
 from pathlib import Path
 
 
+def is_release_version_tag(tag: str) -> bool:
+    """Calendar release with optional revision and rebuild suffixes."""
+    return re.fullmatch(r"v[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(?:_[0-9]+)?(?:-[0-9]+)?", tag) is not None
+
+
 def validate_release_tag(repo_root: Path, tag: str, expected_commit: str) -> dict[str, str]:
     tag = tag.removeprefix("refs/tags/")
     if not tag.startswith("v"):
