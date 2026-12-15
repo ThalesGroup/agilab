@@ -581,6 +581,7 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
                 "--skip-existing-pypi",
                 *release_policy_args,
             ),
+            _pytest_command("test/test_coverage_shard_plan.py"),
             _uv_python("tools/pypi_project_preflight.py", *preflight_args),
             _uv_python(
                 "tools/pypi_trusted_publisher_contract.py",

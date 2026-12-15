@@ -853,6 +853,20 @@ def test_release_shortcut_runs_local_release_guards():
             "extra-build-dependencies",
             "run",
             "python",
+            "-m",
+            "tools.testing.pytest_entrypoint",
+            "-q",
+            "-o",
+            "addopts=",
+            "--import-mode=importlib",
+            "test/test_coverage_shard_plan.py",
+        ],
+        [
+            "uv",
+            "--preview-features",
+            "extra-build-dependencies",
+            "run",
+            "python",
             "tools/pypi_project_preflight.py",
         ],
         [
@@ -943,6 +957,20 @@ def test_release_shortcut_runs_local_release_guards():
             "--require-fresh-xml",
         ],
     ]
+
+
+@pytest.mark.parametrize("shortcut", ["release", "pre-release"])
+def test_release_stops_on_incomplete_coverage_plan(monkeypatch, shortcut):
+    executed = []
+    check = "test/test_coverage_shard_plan.py"
+
+    def run(command, **kwargs):
+        executed.append(command)
+        return 1 if check in command else 0
+
+    monkeypatch.setattr(agilab_dev, "_run_compact", run)
+    assert agilab_dev.main(["--compact-output", shortcut]) == 1
+    assert check in executed[-1]
 
 
 def test_publish_testpypi_shortcut_runs_local_rehearsal_path():
