@@ -26,6 +26,10 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 
 ## Unreleased
 
+- Inspect registered experiments, recover task ids after reconnecting and compare verified outcomes through the opt-in MCP task store.
+- Plan and resume scored campaigns of up to 16 registered actions, reserve command time and rank independently accepted results with ties. Each attempt still requires local approval.
+- Export a self-contained, editable Python notebook for a completed campaign and verify the exported file against retained evidence. No additional runtime packages are required for export.
+
 ## [2026.12.15] - 2026-12-15
 
 GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.15
