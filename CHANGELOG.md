@@ -26,9 +26,19 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 
 ## Unreleased
 
+## [2026.12.15.1] - 2026-12-15
+
+GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.15_1-2
+
 - Inspect registered experiments, recover task ids after reconnecting and compare verified outcomes through the opt-in MCP task store.
 - Plan and resume scored campaigns of up to 16 registered actions, reserve command time and rank independently accepted results with ties. Each attempt still requires local approval.
 - Export a self-contained, editable Python notebook for a completed campaign and verify the exported file against retained evidence. No additional runtime packages are required for export.
+
+### Changed
+
+- Published AGILAB `2026.12.15.1` to PyPI for `agilab`.
+- Updated release metadata so public docs, changelog, PyPI, and GitHub Releases point to the same source tag.
+- Kept release follow-up available through the explicit workflow_dispatch release workflow; pushing a tag does not trigger it.
 
 ## [2026.12.15] - 2026-12-15
 
@@ -1467,3 +1477,4 @@ GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.06.04
 [2026.11.02]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.11.02
 [2026.12.14]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.14
 [2026.12.15]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.15
+[2026.12.15.1]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.15_1-2
