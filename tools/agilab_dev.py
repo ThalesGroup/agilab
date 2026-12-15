@@ -563,6 +563,23 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
     if command in {"typing", "ty"}:
         return [_uv_python("tools/workflow_parity.py", "--profile", "ty-typing", *args)]
 
+    if command == "release-tag":
+        # Nested uv commands change project extras during the suite. Keep the
+        # receipt verifier in a stable driver independent of that environment.
+        return [
+            [
+                *UV_RUN,
+                "--no-project",
+                "--python",
+                "3.13",
+                "python",
+                "-m",
+                "tools.release.local_preflight",
+                "prepare",
+                *args,
+            ]
+        ]
+
     if command in {"release", "pre-release"}:
         impact_args, release_plan_args, release_policy_args, preflight_args = (
             _split_release_args(args)
@@ -759,6 +776,7 @@ High-frequency mappings:
   perf-startup -> Measure startup-sensitive AGILAB import paths with perf_smoke.
   worker-reuse -> Compare worker manifest fingerprints against a deployed-env reuse marker.
   typing    -> Run the forward shared-core ty typing profile. Mypy remains the curated temporary release guard under shared-core-typing.
+  release-tag -> Validate portable coverage with --check-only or sign a local <tag>. Recheck existing results with --receipt PATH.
   release   -> Run local release guards: AGILAB audit/review, impact, generated PyPI plan, release cadence, PyPI project preflight, trusted publisher contract, Ruff availability, built-in app tests, docs, dependency policy, typing, and badge freshness. Pass --release-mode hotfix and --impact-base-ref <tag> for same-day hotfixes.
   publish-testpypi -> Run the local TestPyPI rehearsal path with the same publisher used by the workflow, defaulting to --dist both, --verbose, --git-reset-on-failure, and --no-pypirc-check. The repo is pinned to testpypi; --repo is rejected.
   badge     -> Run the explicit release/pre-release coverage badge freshness guard.

@@ -141,6 +141,20 @@ Use this runbook whenever you:
   When a change maps to a workflow profile, prefer
   `uv --preview-features extra-build-dependencies run python tools/workflow_parity.py --profile <name>`
   over handwritten command variants.
+- **Release coverage on the maintainer machine**: After local release checks, use
+  `./dev release-tag <tag>` in a clean checkout of the intended release commit.
+  It runs the agi-env, agi-gui and combined core suites, verifies their local
+  receipt and signs the tag locally. Use `./dev release-tag --check-only` to run
+  the same checks without signing. To reuse an unchanged receipt on this
+  machine, add `--receipt reports/local-validation/agilab-release-coverage.json`.
+  Keep the full receipt private. Review and push the signed tag through the
+  normal protected route, then dispatch publication explicitly with the tag as
+  the workflow ref. Branch dispatches retain all hosted tests. The signature
+  records the maintainer's declaration. GitHub checks the signed tag, commit,
+  profile list and receipt digest format. It cannot inspect local artifacts.
+  Ordinary tags retain full hosted testing. Invalid declarations stop publication.
+  The Linux browser and install checks, dependency review, typing, supply chain
+  and approval steps still run on GitHub.
 - **Completion and prevention contract (Fix prevention close-out / Bug-class sweep)**: Every interruption caused by a guard,
   approval boundary, ambiguity, or environmental limitation must be made explicit:
   state what is blocked, why, what decision or authority is needed, and what can

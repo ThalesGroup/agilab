@@ -196,6 +196,27 @@ def test_pypi_publish_release_tests_use_local_parity_profiles() -> None:
     assert "uv run --dev --project agi-cluster python -m pytest" not in text
 
 
+def test_release_only_offloads_portable_suites_with_verified_tag() -> None:
+    from tools.release.local_preflight import PROFILES
+
+    workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    steps = workflow["jobs"]["test"]["steps"]
+    verify = next(step for step in steps if step.get("id") == "local-preflight")
+    portable = next(step for step in steps if "--profile agi-gui" in step.get("run", ""))
+    hosted = next(step for step in steps if "--profile ui-frontend-smoke" in step.get("run", ""))
+    assert steps.index(verify) < steps.index(portable)
+    assert "tools.release.local_preflight verify" in verify["run"]
+    assert '--expected-commit "$GITHUB_SHA"' in verify["run"]
+    assert '--tag "$RELEASE_TAG"' in verify["run"]
+    assert "if" not in verify and "continue-on-error" not in verify
+    assert portable["if"] == "steps.local-preflight.outputs.portable_validated != 'true'"
+    assert "if" not in hosted
+    assert set(re.findall(r"--profile ([\w-]+)", portable["run"])) == set(PROFILES)
+    assert set(re.findall(r"--profile ([\w-]+)", hosted["run"])) == {
+        "ui-frontend-smoke", "shared-core-typing", "dependency-policy", "release-proof"
+    }
+
+
 def test_pypi_publish_skips_existing_artifacts_and_requires_trusted_auth() -> None:
     text = WORKFLOW_PATH.read_text(encoding="utf-8")
 
