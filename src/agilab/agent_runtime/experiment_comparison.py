@@ -2,28 +2,47 @@
 
 from pathlib import Path
 from hashlib import sha256
+from typing import NamedTuple
 
 from agilab.agent_runtime.experiment import (
     confined,
-    load_plan,
-    read_json,
+    load_verified_experiment,
     seal,
-    verify_experiment,
 )
 from agilab.agent_runtime.usage import parse_codex_jsonl
 from agilab.evidence.evidence_contract import sha256_payload
 
 
-def _row(root, receipt_path, usage_output):
-    verify_experiment(root, receipt_path)
-    receipt = read_json(confined(root, receipt_path))
-    plan = load_plan(root)
-    cohort = {
-        "files": [f for f in plan["files"] if f["path"] != plan["entrypoint"]],
-        "grader": plan["grader"],
-        "checks": plan["checks"],
-        "outputs": plan["outputs"],
-    }
+class ExperimentObservation(NamedTuple):
+    row: dict
+    cohort_sha256: str
+    runtime_sha256: str
+    plan_sha256: str
+    attempt_id: str
+
+
+def cohort_digest(plan: dict) -> str:
+    """Identify the acceptance criteria shared across candidate implementations."""
+    return sha256_payload(
+        {
+            "files": [f for f in plan["files"] if f["path"] != plan["entrypoint"]],
+            "grader": plan["grader"],
+            "checks": plan["checks"],
+            "outputs": plan["outputs"],
+        }
+    )
+
+
+def verified_observation(
+    root: Path,
+    receipt_path: str,
+    usage_output: str | None = None,
+    *,
+    expected_file: dict | None = None,
+) -> ExperimentObservation:
+    plan, receipt = load_verified_experiment(
+        root, receipt_path, expected_file=expected_file
+    )
     usage = {"status": "not_observed", "usage": None}
     if usage_output is not None:
         if usage_output not in plan["outputs"]:
@@ -61,7 +80,13 @@ def _row(root, receipt_path, usage_output):
         "usage": usage,
         "tokens_per_accepted_run": tokens if accepted else None,
     }
-    return row, sha256_payload(cohort), receipt["runtime"]["executable_sha256"]
+    return ExperimentObservation(
+        row,
+        cohort_digest(plan),
+        receipt["runtime"]["executable_sha256"],
+        plan["sha256"],
+        receipt["attempt_id"],
+    )
 
 
 def compare_experiments(
@@ -73,17 +98,29 @@ def compare_experiments(
     baseline_usage_output: str | None = None,
     candidate_usage_output: str | None = None,
 ) -> dict:
-    baseline, cohort, runtime = _row(
-        baseline_root.resolve(), baseline_receipt, baseline_usage_output
+    return compare_observations(
+        verified_observation(
+            baseline_root.resolve(), baseline_receipt, baseline_usage_output
+        ),
+        verified_observation(
+            candidate_root.resolve(), candidate_receipt, candidate_usage_output
+        ),
     )
-    candidate, other_cohort, other_runtime = _row(
-        candidate_root.resolve(), candidate_receipt, candidate_usage_output
-    )
+
+
+def compare_observations(
+    left: ExperimentObservation, right: ExperimentObservation
+) -> dict:
+    """Apply the same comparison rules to verified CLI and task observations."""
+    baseline, candidate = left.row, right.row
     if baseline["receipt_sha256"] == candidate["receipt_sha256"]:
         raise ValueError(
             "Comparison requires distinct observations, not copies of one receipt"
         )
-    if cohort != other_cohort or runtime != other_runtime:
+    if (
+        left.cohort_sha256 != right.cohort_sha256
+        or left.runtime_sha256 != right.runtime_sha256
+    ):
         raise ValueError(
             "Comparison requires the same frozen cohort, grader, checks and interpreter"
         )
@@ -91,7 +128,7 @@ def compare_experiments(
         {
             "schema": "agilab.agent_experiment_comparison.v1",
             "producer": "agilab.agent_runtime.experiment_comparison.compare_experiments",
-            "cohort_sha256": cohort,
+            "cohort_sha256": left.cohort_sha256,
             "baseline": baseline,
             "candidate": candidate,
             "accepted_runs": baseline["accepted_runs"] + candidate["accepted_runs"],

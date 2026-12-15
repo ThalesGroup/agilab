@@ -12,8 +12,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from agilab import agent_run, bridge_cli, run_manifest
-from agilab.secret_uri import redact_mapping, redact_text
+from agilab import bridge_cli, run_manifest
+from agilab.agent_runtime import agent_run
+from agilab.security.secret_uri import redact_mapping, redact_text
 from agilab_mcp.artifact_preview import (
     ArtifactPreview,
     MAX_SOURCE_BYTES,

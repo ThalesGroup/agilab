@@ -13,7 +13,7 @@ from typing import Any, Callable, Mapping
 from agilab_mcp import manifest_tools
 from agilab_mcp.artifact_preview import ArtifactPreview
 from agilab_mcp.tool_contract import complete_descriptors, validate_schema
-from agilab.secret_uri import redact_text
+from agilab.security.secret_uri import redact_text
 
 
 ToolFn = Callable[..., dict[str, Any] | ArtifactPreview]
@@ -470,7 +470,14 @@ class ProtocolSession:
         result["read_only_boundary"]["scope"] = "Evidence tools only; selected task tools have the separate boundary below"
         result["task_boundary"] = dict(BOUNDARY)
         result["mcp_tools"] = [{"name": d["name"], "description": d["description"]} for d in self.descriptors()]
-        result["recommended_workflow"].append("For registered experiments: list_task_actions, submit_agent_task, local operator approval, start_agent_task, then read_agent_task; cancellation is persistent.")
+        result["recommended_workflow"].extend(
+            [
+                "Use list_task_actions and describe_task_action to inspect the registered plan and checks before submit_agent_task.",
+                "Wait for local operator approval, then start_agent_task with the observed attempt. Poll read_agent_task. Cancellation is persistent.",
+                "After reconnecting, use list_agent_tasks to recover task ids and current attempts. Recheck status before acting.",
+                "Use read_agent_task_result for verified outcomes and compare_agent_tasks for two distinct observations on the same cohort and interpreter.",
+            ]
+        )
         return result
 
 
