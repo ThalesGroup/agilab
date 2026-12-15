@@ -18,20 +18,20 @@ Audit notes:
 | Package Name | Version | License |
 |--------------|---------|---------|
 | annotated-types | 0.8.0 | MIT |
-| backports-zstd | 1.7.0 | PSF-2.0 |
-| brotli | 1.2.0 | MIT |
+| backports-zstd | 1.9.0 | PSF-2.0 |
+| brotli | 1.2.1 | MIT |
 | inflate64 | 1.0.4 | GNU Lesser General Public License v2;; later _LGPLv2__ |
 | multivolumefile | 0.2.3 | GNU Lesser General Public License v2;; later _LGPLv2__ |
 | pathspec | 1.1.1 | Mozilla Public License 2.0 _MPL 2.0_ |
 | psutil | 7.2.2 | BSD-3-Clause |
-| py7zr | 1.1.3 | LGPL-2.1-or-later |
+| py7zr | 1.1.4 | LGPL-2.1-or-later |
 | pybcj | 1.0.8 | LGPL-2.1-or-later |
-| pycryptodomex | 3.23.0 | BSD License;; Public Domain |
-| pydantic | 2.13.5 | MIT |
-| pydantic-core | 2.46.5 | MIT |
-| pyppmd | 1.3.1 | LGPL-2.1-or-later |
-| python-dotenv | 1.2.3 | BSD-3-Clause |
-| texttable | 1.7.0 | MIT License |
-| tomlkit | 0.15.1 | MIT License |
+| pycryptodomex | 3.24.2 | BSD License;; Public Domain |
+| pydantic | 2.14.4 | MIT |
+| pydantic-core | 2.50.5 | MIT |
+| pyppmd | 1.3.3 | LGPL-2.1-or-later |
+| python-dotenv | 1.2.4 | BSD-3-Clause |
+| texttable | 1.7.5 | MIT |
+| tomlkit | 0.15.3 | MIT |
 | typing-extensions | 4.16.0 | PSF-2.0 |
-| typing-inspection | 0.4.4 | MIT |
+| typing-inspection | 0.4.5 | MIT |

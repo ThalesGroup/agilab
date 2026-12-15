@@ -19,37 +19,37 @@ Audit notes:
 |--------------|---------|---------|
 | agi-env | 2026.12.14 | BSD-3-Clause |
 | agi-gui | 2026.12.14 | BSD-3-Clause |
-| agi-node | 2026.12.14 | BSD-3-Clause |
+| agi-node | 2026.12.15 | BSD-3-Clause |
 | agi-pages | 2026.12.14 | BSD-3-Clause |
 | agi-web | 2026.12.14 | BSD-3-Clause |
 | annotated-types | 0.8.0 | MIT |
-| anyio | 4.15.1 | MIT |
+| anyio | 4.16.0 | MIT |
 | asttokens | 3.0.2 | Apache 2.0 |
-| backports-zstd | 1.7.0 | PSF-2.0 |
-| brotli | 1.2.0 | MIT |
+| backports-zstd | 1.9.0 | PSF-2.0 |
+| brotli | 1.2.1 | MIT |
 | contourpy | 1.4.0 | BSD-3-Clause |
 | cycler | 0.12.1 | BSD License |
-| cython | 3.3.0 | Apache-2.0 |
-| executing | 2.2.1 | MIT License |
-| fonttools | 4.65.0 | MIT |
-| humanize | 4.16.0 | MIT |
-| idna | 3.20 | BSD-3-Clause |
+| cython | 3.3.2 | Apache-2.0 |
+| executing | 2.3.0 | MIT License |
+| fonttools | 4.69.1 | MIT |
+| humanize | 4.17.0 | MIT |
+| idna | 3.22 | BSD-3-Clause |
 | inflate64 | 1.0.4 | GNU Lesser General Public License v2;; later _LGPLv2__ |
-| ipython | 9.17.1 | BSD-3-Clause |
-| ipython-pygments-lexers | 1.1.1 | BSD License |
-| jedi | 0.20.0 | MIT License |
+| ipython | 9.19.1 | BSD-3-Clause |
+| ipython-pygments-lexers | 1.2.0 | BSD-3-Clause |
+| jedi | 0.20.2 | MIT License |
 | jinja2 | 3.1.6 | BSD License |
 | kiwisolver | 1.5.1 | BSD License |
-| markupsafe | 3.0.3 | BSD-3-Clause |
-| matplotlib | 3.10.0 | Python Software Foundation License |
+| markupsafe | 3.0.4 | BSD-3-Clause |
+| matplotlib | 3.11.2 | Python Software Foundation License |
 | matplotlib-inline | 0.2.2 | BSD-3-Clause |
 | multivolumefile | 0.2.3 | GNU Lesser General Public License v2;; later _LGPLv2__ |
-| narwhals | 2.26.0 | MIT |
-| networkx | 3.6.1 | BSD-3-Clause |
-| numpy | 2.3.5 | BSD License |
-| packaging | 26.3 | Apache-2.0;; BSD-2-Clause |
+| narwhals | 2.31.0 | MIT |
+| networkx | 3.7 | BSD-3-Clause |
+| numpy | 2.5.5 | 0BSD;; BSD-3-Clause;; CC0-1.0;; MIT;; Zlib |
+| packaging | 26.4 | Apache-2.0;; BSD-2-Clause |
 | pandas | 2.3.3 | BSD License |
-| parso | 0.8.7 | MIT License |
+| parso | 0.8.8 | MIT License |
 | pathspec | 1.1.1 | Mozilla Public License 2.0 _MPL 2.0_ |
 | pexpect | 4.9.0 | ISC License _ISCL_ |
 | pillow | 13.0.0 | MIT-CMU |
@@ -60,27 +60,27 @@ Audit notes:
 | psutil | 7.2.2 | BSD-3-Clause |
 | ptyprocess | 0.7.0 | ISC License _ISCL_ |
 | pure-eval | 0.2.4 | MIT License |
-| py7zr | 1.1.3 | LGPL-2.1-or-later |
+| py7zr | 1.1.4 | LGPL-2.1-or-later |
 | pyarrow | 26.0.1 | Apache-2.0 |
 | pybcj | 1.0.8 | LGPL-2.1-or-later |
-| pycryptodomex | 3.23.0 | BSD License;; Public Domain |
-| pydantic | 2.13.5 | MIT |
-| pydantic-core | 2.46.5 | MIT |
+| pycryptodomex | 3.24.2 | BSD License;; Public Domain |
+| pydantic | 2.14.4 | MIT |
+| pydantic-core | 2.50.5 | MIT |
 | pydeck | 0.9.4 | Apache License 2.0 |
 | pygments | 2.21.0 | BSD-2-Clause |
-| pyparsing | 3.3.2 | MIT |
-| pyppmd | 1.3.1 | LGPL-2.1-or-later |
-| python-dateutil | 2.9.0.post0 | Apache Software License;; BSD License |
-| python-dotenv | 1.2.3 | BSD-3-Clause |
-| setuptools | 83.0.0 | MIT |
+| pyparsing | 3.3.3 | MIT |
+| pyppmd | 1.3.3 | LGPL-2.1-or-later |
+| python-dateutil | 4.0.0 | BSD-3-Clause |
+| python-dotenv | 1.2.4 | BSD-3-Clause |
+| setuptools | 84.2.1 | MIT |
 | sqlalchemy | 2.1.10 | MIT |
 | stack-data | 0.6.3 | MIT License |
 | starlette | 1.10.0 | BSD-3-Clause |
-| texttable | 1.7.0 | MIT License |
-| tomlkit | 0.15.1 | MIT License |
+| texttable | 1.7.5 | MIT |
+| tomlkit | 0.15.3 | MIT |
 | traitlets | 5.16.1 | BSD License |
 | typing-extensions | 4.16.0 | PSF-2.0 |
-| typing-inspection | 0.4.4 | MIT |
-| tzdata | 2026.4 | Apache-2.0 |
+| typing-inspection | 0.4.5 | MIT |
+| tzdata | 2026.6 | Apache-2.0 |
 | watchdog | 7.1.1 | Apache-2.0 |
-| wcwidth | 0.8.4 | MIT |
+| wcwidth | 0.9.6 | MIT License |

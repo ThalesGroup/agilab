@@ -26,6 +26,10 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 
 ## Unreleased
 
+- Reload Python and Cython worker helpers when switching deployments so persistent workers use the selected revision.
+- Verify and export each proof pack from one run manifest snapshot so its digest matches the validated content.
+- Allow Chronos Forecasting 3.0 in the optional notebook agent while retaining support for 2.3.2.
+
 ## [2026.12.14] - 2026-12-14
 
 GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.14
