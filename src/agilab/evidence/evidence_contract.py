@@ -135,25 +135,35 @@ def load_manifest(path: Path) -> run_manifest.RunManifest:
 
 def verify_manifest(manifest_path: Path, *, check_artifacts: bool = True) -> dict[str, Any]:
     manifest_path = manifest_path.expanduser()
-    checks: list[dict[str, Any]] = []
-    manifest: run_manifest.RunManifest | None = None
-    manifest_payload: dict[str, Any] | None = None
-    manifest_sha256 = ""
-
     if not manifest_path.is_file():
-        checks.append(_check("manifest_exists", False, f"Missing manifest: {manifest_path}"))
-        return _verification_report(manifest_path, manifest_sha256, checks)
-
-    checks.append(_check("manifest_exists", True, "Run manifest exists."))
+        return _verification_report(
+            manifest_path, "", [_check("manifest_exists", False, f"Missing manifest: {manifest_path}")]
+        )
     try:
-        manifest_payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest = run_manifest.RunManifest.from_dict(manifest_payload)
-        manifest_sha256 = sha256_file(manifest_path)
-        checks.append(_check("manifest_schema_supported", True, "Run manifest schema is supported."))
+        snapshot = manifest_path.read_bytes()
+        payload = json.loads(snapshot)
+        manifest = run_manifest.RunManifest.from_dict(payload)
     except Exception as exc:
-        checks.append(_check("manifest_schema_supported", False, f"Run manifest is invalid: {exc}"))
-        return _verification_report(manifest_path, manifest_sha256, checks)
+        return _verification_report(manifest_path, "", [
+            _check("manifest_exists", True, "Run manifest exists."),
+            _check("manifest_schema_supported", False, f"Run manifest is invalid: {exc}"),
+        ])
+    return _verify_snapshot(manifest_path, snapshot, payload, manifest, check_artifacts=check_artifacts)
 
+
+def _verify_snapshot(
+    manifest_path: Path,
+    snapshot: bytes,
+    manifest_payload: dict[str, Any],
+    manifest: run_manifest.RunManifest,
+    *,
+    check_artifacts: bool = True,
+) -> dict[str, Any]:
+    manifest_sha256 = hashlib.sha256(snapshot).hexdigest()
+    checks = [
+        _check("manifest_exists", True, "Run manifest exists."),
+        _check("manifest_schema_supported", True, "Run manifest schema is supported."),
+    ]
     checks.append(
         _check(
             "manifest_status_pass",
@@ -198,7 +208,7 @@ def verify_manifest(manifest_path: Path, *, check_artifacts: bool = True) -> dic
         )
     )
     if check_artifacts:
-        artifact_checks = [_artifact_check(artifact, manifest_path) for artifact in manifest.artifacts]
+        artifact_checks = [_artifact_check(artifact, manifest_path, manifest_bytes=snapshot) for artifact in manifest.artifacts]
         missing = [check for check in artifact_checks if check["status"] == "fail"]
         checks.append(
             _check(
@@ -237,9 +247,17 @@ def verify_manifest(manifest_path: Path, *, check_artifacts: bool = True) -> dic
     return report
 
 
+def _source_digest(path: Path, manifest_bytes: bytes | None) -> str:
+    if manifest_bytes is not None:
+        return hashlib.sha256(manifest_bytes).hexdigest()
+    return sha256_file(path) if path.expanduser().is_file() else ""
+
+
 def build_openlineage_event(
     manifest: run_manifest.RunManifest,
     manifest_path: Path,
+    *,
+    manifest_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     event_type = "COMPLETE" if manifest.status == "pass" else "FAIL"
     artifacts = [_artifact_dataset_payload(artifact) for artifact in manifest.artifacts]
@@ -255,7 +273,7 @@ def build_openlineage_event(
                     "_producer": "https://github.com/ThalesGroup/agilab",
                     "_schemaURL": "https://thalesgroup.github.io/agilab/",
                     "path": str(manifest_path.expanduser()),
-                    "sha256": sha256_file(manifest_path) if manifest_path.expanduser().is_file() else "",
+                    "sha256": _source_digest(manifest_path, manifest_bytes),
                     "path_id": manifest.path_id,
                     "status": manifest.status,
                 }
@@ -273,6 +291,8 @@ def build_openlineage_event(
 def build_ro_crate_metadata(
     manifest: run_manifest.RunManifest,
     manifest_path: Path,
+    *,
+    manifest_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     manifest_id = RUN_MANIFEST_SNAPSHOT_FILENAME
     has_part = [{"@id": manifest_id}]
@@ -321,7 +341,7 @@ def build_ro_crate_metadata(
                 "name": run_manifest.RUN_MANIFEST_FILENAME,
                 "encodingFormat": "application/json",
                 "contentUrl": str(manifest_path.expanduser()),
-                "sha256": sha256_file(manifest_path) if manifest_path.expanduser().is_file() else "",
+                "sha256": _source_digest(manifest_path, manifest_bytes),
             },
             *artifact_nodes,
         ],
@@ -331,6 +351,8 @@ def build_ro_crate_metadata(
 def build_otel_trace_export(
     manifest: run_manifest.RunManifest,
     manifest_path: Path,
+    *,
+    manifest_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     trace_id = hashlib.sha256(manifest.run_id.encode("utf-8")).hexdigest()[:32]
     span_id = hashlib.sha256(f"span:{manifest.run_id}".encode("utf-8")).hexdigest()[:16]
@@ -360,7 +382,7 @@ def build_otel_trace_export(
                                 "attributes": [
                                     _otel_attr("agilab.status", manifest.status),
                                     _otel_attr("agilab.manifest.path", str(manifest_path.expanduser())),
-                                    _otel_attr("agilab.manifest.sha256", sha256_file(manifest_path) if manifest_path.expanduser().is_file() else ""),
+                                    _otel_attr("agilab.manifest.sha256", _source_digest(manifest_path, manifest_bytes)),
                                     _otel_attr("agilab.duration_seconds", manifest.timing.duration_seconds),
                                     _otel_attr("agilab.artifact_count", len(manifest.artifacts)),
                                     _otel_attr("agilab.validation_count", len(manifest.validations)),
@@ -439,7 +461,12 @@ def append_metadata_store(store_path: Path, entry: Mapping[str, Any]) -> dict[st
     return store
 
 
-def build_cards(manifest: run_manifest.RunManifest, manifest_path: Path) -> dict[str, dict[str, Any]]:
+def build_cards(
+    manifest: run_manifest.RunManifest,
+    manifest_path: Path,
+    *,
+    manifest_bytes: bytes | None = None,
+) -> dict[str, dict[str, Any]]:
     artifact_rows = [
         {
             "name": artifact.name,
@@ -455,7 +482,7 @@ def build_cards(manifest: run_manifest.RunManifest, manifest_path: Path) -> dict
         "run_id": manifest.run_id,
         "path_id": manifest.path_id,
         "source_manifest": str(manifest_path.expanduser()),
-        "source_manifest_sha256": sha256_file(manifest_path) if manifest_path.expanduser().is_file() else "",
+        "source_manifest_sha256": _source_digest(manifest_path, manifest_bytes),
     }
     return {
         "model": {
@@ -511,7 +538,15 @@ def evaluate_policy(
     *,
     policy_path: Path | None = None,
 ) -> dict[str, Any]:
-    verification = verify_manifest(manifest_path)
+    return _evaluate_verified_policy(manifest, manifest_path, verify_manifest(manifest_path), policy_path)
+
+
+def _evaluate_verified_policy(
+    manifest: run_manifest.RunManifest,
+    manifest_path: Path,
+    verification: dict[str, Any],
+    policy_path: Path | None,
+) -> dict[str, Any]:
     policy = load_policy(policy_path) if policy_path else _default_policy()
     selected_rule_ids = tuple(_policy_rule_ids(policy))
     checks_by_id = {str(check["id"]): check for check in verification["checks"]}
@@ -574,22 +609,25 @@ def write_proof_pack(
     metadata_store_path: Path | None = None,
 ) -> ProofPackWriteResult:
     manifest_path = manifest_path.expanduser()
-    manifest = load_manifest(manifest_path)
+    snapshot = manifest_path.read_bytes()
+    payload = json.loads(snapshot)
+    manifest = run_manifest.RunManifest.from_dict(payload)
+    verification = _verify_snapshot(manifest_path, snapshot, payload, manifest)
     output_dir = (output_dir or manifest_path.parent / "agilab-proof-pack").expanduser()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     snapshot_path = output_dir / RUN_MANIFEST_SNAPSHOT_FILENAME
-    shutil.copyfile(manifest_path, snapshot_path)
+    snapshot_path.write_bytes(snapshot)
 
     exports = {
-        VERIFY_REPORT_FILENAME: verify_manifest(manifest_path),
-        POLICY_REPORT_FILENAME: evaluate_policy(manifest, manifest_path, policy_path=policy_path),
-        OPENLINEAGE_FILENAME: build_openlineage_event(manifest, manifest_path),
-        RO_CRATE_FILENAME: build_ro_crate_metadata(manifest, manifest_path),
-        OTEL_TRACE_FILENAME: build_otel_trace_export(manifest, manifest_path),
-        METADATA_ENTRY_FILENAME: build_metadata_store_entry(manifest, manifest_path),
+        VERIFY_REPORT_FILENAME: verification,
+        POLICY_REPORT_FILENAME: _evaluate_verified_policy(manifest, manifest_path, verification, policy_path),
+        OPENLINEAGE_FILENAME: build_openlineage_event(manifest, manifest_path, manifest_bytes=snapshot),
+        RO_CRATE_FILENAME: build_ro_crate_metadata(manifest, manifest_path, manifest_bytes=snapshot),
+        OTEL_TRACE_FILENAME: build_otel_trace_export(manifest, manifest_path, manifest_bytes=snapshot),
+        METADATA_ENTRY_FILENAME: build_metadata_store_entry(manifest, manifest_path, manifest_bytes=snapshot),
     }
-    cards = build_cards(manifest, manifest_path)
+    cards = build_cards(manifest, manifest_path, manifest_bytes=snapshot)
     exports.update(
         {
             MODEL_CARD_FILENAME: cards["model"],
@@ -613,7 +651,7 @@ def write_proof_pack(
         "status": exports[VERIFY_REPORT_FILENAME]["status"],
         "source_manifest": {
             "path": str(manifest_path),
-            "sha256": sha256_file(manifest_path),
+            "sha256": verification["manifest_sha256"],
         },
         "output_dir": str(output_dir),
         "files": [
