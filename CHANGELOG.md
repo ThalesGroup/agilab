@@ -26,9 +26,19 @@ cleanup, but retired GitHub release pages are not advertised as live evidence.
 
 ## Unreleased
 
+## [2026.12.15] - 2026-12-15
+
+GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.15
+
 - Reload Python and Cython worker helpers when switching deployments so persistent workers use the selected revision.
 - Verify and export each proof pack from one run manifest snapshot so its digest matches the validated content.
 - Allow Chronos Forecasting 3.0 in the optional notebook agent while retaining support for 2.3.2.
+
+### Changed
+
+- Published AGILAB `2026.12.15` to PyPI for `agi-node`, `agi-cluster`, `agi-core`, `agi-apps`, and `agilab`.
+- Updated release metadata so public docs, changelog, PyPI, and GitHub Releases point to the same source tag.
+- Kept release follow-up available through the explicit workflow_dispatch release workflow; pushing a tag does not trigger it.
 
 ## [2026.12.14] - 2026-12-14
 
@@ -1452,3 +1462,4 @@ GitHub Release: https://github.com/ThalesGroup/agilab/releases/tag/v2026.06.04
 [2026.10.13]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.10.13
 [2026.11.02]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.11.02
 [2026.12.14]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.14
+[2026.12.15]: https://github.com/ThalesGroup/agilab/releases/tag/v2026.12.15

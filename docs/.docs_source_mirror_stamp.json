@@ -2,7 +2,7 @@
   "file_count": 297,
   "format_version": 3,
   "managed_target": "docs/source",
-  "public_owned_digest_sha256": "a370013bac01ca9cc2d64f19a3a010c8148845c684779796455e450dc4057721",
+  "public_owned_digest_sha256": "d1e8790d257ce8b1c819995cc7ee8f3f2c1984b3cf82d98e68f17efa8a3c150d",
   "public_owned_exclusions": [
     "data/release_proof.toml",
     "data/ui_robot_evidence.json",
@@ -10,9 +10,9 @@
   ],
   "public_owned_file_count": 3,
   "public_owned_files_sha256": {
-    "data/release_proof.toml": "1e3b0af2061dffebeace008d58b99f7da9373dd704e1f0c4c5449dcf04833ba2",
+    "data/release_proof.toml": "a6c79e643d781fde0fbf147e61cd8707ffc9a880f63b1f1266eaf040aa1d013b",
     "data/ui_robot_evidence.json": "18c47a02a0122f6de1dbcffbdee31b6ed4eb53223d0dcb44b9a64bdc07e0dbac",
-    "release-proof.rst": "f2e42ca48089e3f42f6c3334afae0b1950abbcf29a676bd4e2bea8c1488429e9"
+    "release-proof.rst": "ff900ea6192daee80ff99606061469dc746da2c57998d86d9586016e58fc06c2"
   },
   "source_digest_sha256": null,
   "source_hint": "docs/source",
