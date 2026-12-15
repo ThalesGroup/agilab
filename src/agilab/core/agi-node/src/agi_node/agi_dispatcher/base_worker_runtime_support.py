@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import io
 import logging
 import os
@@ -170,13 +171,14 @@ def load_worker(
 ) -> Any:
     active_modules = sys_modules if sys_modules is not None else sys.modules
     package_name = env.target_worker
-    active_modules.pop(package_name, None)
-    module_name = package_name
-    if mode & 2:
-        module_name = f"{module_name}_cy"
-    else:
-        module_name = f"{module_name}.{module_name}"
-    active_modules.pop(module_name, None)
+    module_name = f"{package_name}_cy" if mode & 2 else f"{package_name}.{package_name}"
+    # A compiled entry can also import helpers from the Python package.
+    roots = (package_name, module_name) if mode & 2 else (package_name,)
+    prefixes = tuple(root + "." for root in roots)
+    for name in tuple(active_modules):
+        if name in roots or name.startswith(prefixes):
+            active_modules.pop(name, None)
+    importlib.invalidate_caches()
     try:
         return load_module_fn(module_name, env.target_worker_class)
     except ModuleNotFoundError as exc:

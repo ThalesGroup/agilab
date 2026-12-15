@@ -22,15 +22,19 @@ def teardown_function(_fn):
 def test_load_worker_selects_mode_and_evicts_cache_before_loading(mode):
     env = SimpleNamespace(target_worker="demo_worker", target_worker_class="TargetWorker")
     selected_module = "demo_worker_cy" if mode & 2 else "demo_worker.demo_worker"
-    other_module = "demo_worker.demo_worker" if mode & 2 else "demo_worker_cy"
+    other_module = "demo_worker_extra" if mode & 2 else "demo_worker_cy"
     cached_other = object()
     modules = {"demo_worker": object(), selected_module: object(), other_module: cached_other}
+    modules["demo_worker.helpers.nested"] = object()
+    modules[selected_module + ".helper"] = object()
     selected_class = type("SelectedWorker", (), {})
     calls = []
 
     def load_module(module, class_name):
         assert "demo_worker" not in modules
         assert selected_module not in modules
+        assert "demo_worker.helpers.nested" not in modules
+        assert selected_module + ".helper" not in modules
         assert modules[other_module] is cached_other
         calls.append((module, class_name))
         return selected_class
@@ -327,3 +331,29 @@ def test_baseworker_runtime_wrappers_delegate(monkeypatch, tmp_path):
     env = SimpleNamespace(target_worker="demo_worker", target_worker_class="Target")
     assert BaseWorker._is_cython_installed(env) is True
     assert calls["is_cython_installed"] is env
+
+
+@pytest.mark.parametrize("mode", [0, 2])
+def test_persistent_worker_reloads_helpers_from_new_deployment(tmp_path, monkeypatch, mode):
+    env = SimpleNamespace(target_worker="reload_fixture_worker", target_worker_class="Worker")
+    try:
+        for version in (1, 2):
+            root = tmp_path / str(version)
+            package = root / env.target_worker
+            package.mkdir(parents=True)
+            (package / "__init__.py").touch()
+            (package / "helper.py").write_text(f"revision = {version}\n", encoding="utf-8")
+            # Exercise the compiled entry name without requiring a compiler.
+            entry = root / "reload_fixture_worker_cy.py" if mode else package / "reload_fixture_worker.py"
+            entry.write_text(
+                "from reload_fixture_worker.helper import revision\n"
+                f"class Worker:\n    revisions = ({version}, revision)\n",
+                encoding="utf-8",
+            )
+            monkeypatch.syspath_prepend(str(root))
+            worker = runtime_support.load_worker(env, mode, load_module_fn=runtime_support.load_module)
+            assert worker.revisions == (version, version)
+    finally:
+        for name in tuple(sys.modules):
+            if name.startswith("reload_fixture_worker"):
+                sys.modules.pop(name, None)
