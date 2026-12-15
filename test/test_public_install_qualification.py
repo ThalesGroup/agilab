@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _load_qualifier():
+def _load_qualifier(tmp_path):
     path = ROOT / "tools/testing/public_install_qualification.py"
     spec = importlib.util.spec_from_file_location(
         "public_install_qualification_test", path
@@ -21,6 +21,17 @@ def _load_qualifier():
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    # Keep the leading-zero example stable when the public release advances.
+    module.ROOT = tmp_path / "qualification-source"
+    manifest = module.ROOT / "docs/source/data/release_proof.toml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        '[release]\npackage_name = "agilab"\npackage_version = "2026.11.02"\n',
+        encoding="utf-8",
+    )
+    installer = Path("tools/install_release_proof_package.py")
+    (module.ROOT / installer).parent.mkdir()
+    (module.ROOT / installer).write_bytes((ROOT / installer).read_bytes())
     return module
 
 
@@ -67,7 +78,7 @@ def _fake_install(
 def test_public_install_accepts_only_the_pinned_release(
     monkeypatch, tmp_path, installed_version, passes
 ):
-    module = _load_qualifier()
+    module = _load_qualifier(tmp_path)
     calls = _fake_install(monkeypatch, module, installed_version)
     output = tmp_path / "qualification.json"
     monkeypatch.chdir(tmp_path)
@@ -84,7 +95,7 @@ def test_public_install_accepts_only_the_pinned_release(
 
 
 def test_normalized_version_does_not_accept_an_external_package(monkeypatch, tmp_path):
-    module = _load_qualifier()
+    module = _load_qualifier(tmp_path)
     calls = _fake_install(
         monkeypatch,
         module,
@@ -102,7 +113,7 @@ def test_normalized_version_does_not_accept_an_external_package(monkeypatch, tmp
 def test_normalized_version_still_requires_a_successful_installed_proof(
     monkeypatch, tmp_path
 ):
-    module = _load_qualifier()
+    module = _load_qualifier(tmp_path)
     calls = _fake_install(monkeypatch, module, "2026.11.2", proof_ok=False)
 
     result = module.qualify(tmp_path / "qualification.json")
@@ -114,7 +125,7 @@ def test_normalized_version_still_requires_a_successful_installed_proof(
 
 
 def test_missing_installer_version_policy_is_a_failed_receipt(monkeypatch, tmp_path):
-    module = _load_qualifier()
+    module = _load_qualifier(tmp_path)
     calls = _fake_install(monkeypatch, module, "2026.11.2")
     monkeypatch.setattr(
         module.importlib.util, "spec_from_file_location", lambda *args: None

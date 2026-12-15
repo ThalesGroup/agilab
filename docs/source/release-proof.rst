@@ -7,6 +7,12 @@ Release Proof
 This page distinguishes published packages from the release with complete
 installation, continuous integration and demo evidence.
 
+.. note::
+
+   The source checkout is intentionally ahead of the recorded release
+   ``2026.12.14``. The package and links below still describe that exact
+   published release.
+
 Recorded release proof
 ----------------------
 

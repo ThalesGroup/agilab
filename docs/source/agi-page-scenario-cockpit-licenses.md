@@ -19,41 +19,41 @@ Audit notes:
 |--------------|---------|---------|
 | agi-env | 2026.12.14 | BSD-3-Clause |
 | agi-gui | 2026.12.14 | BSD-3-Clause |
-| agi-node | 2026.12.14 | BSD-3-Clause |
+| agi-node | 2026.12.15 | BSD-3-Clause |
 | agi-pages | 2026.12.14 | BSD-3-Clause |
 | agi-web | 2026.12.14 | BSD-3-Clause |
 | annotated-types | 0.8.0 | MIT |
-| anyio | 4.15.1 | MIT |
-| backports-zstd | 1.7.0 | PSF-2.0 |
-| brotli | 1.2.0 | MIT |
-| cython | 3.3.0 | Apache-2.0 |
-| humanize | 4.16.0 | MIT |
-| idna | 3.20 | BSD-3-Clause |
+| anyio | 4.16.0 | MIT |
+| backports-zstd | 1.9.0 | PSF-2.0 |
+| brotli | 1.2.1 | MIT |
+| cython | 3.3.2 | Apache-2.0 |
+| humanize | 4.17.0 | MIT |
+| idna | 3.22 | BSD-3-Clause |
 | inflate64 | 1.0.4 | GNU Lesser General Public License v2;; later _LGPLv2__ |
 | multivolumefile | 0.2.3 | GNU Lesser General Public License v2;; later _LGPLv2__ |
-| narwhals | 2.26.0 | MIT |
-| numpy | 2.3.5 | BSD License |
-| packaging | 26.3 | Apache-2.0;; BSD-2-Clause |
+| narwhals | 2.31.0 | MIT |
+| numpy | 2.5.5 | 0BSD;; BSD-3-Clause;; CC0-1.0;; MIT;; Zlib |
+| packaging | 26.4 | Apache-2.0;; BSD-2-Clause |
 | pandas | 2.3.3 | BSD License |
-| parso | 0.8.7 | MIT License |
+| parso | 0.8.8 | MIT License |
 | pathspec | 1.1.1 | Mozilla Public License 2.0 _MPL 2.0_ |
 | plotly | 7.2.0 | MIT |
 | polars | 2.2.0 | MIT License |
 | polars-runtime-32 | 2.2.0 | MIT License |
 | psutil | 7.2.2 | BSD-3-Clause |
-| py7zr | 1.1.3 | LGPL-2.1-or-later |
+| py7zr | 1.1.4 | LGPL-2.1-or-later |
 | pybcj | 1.0.8 | LGPL-2.1-or-later |
-| pycryptodomex | 3.23.0 | BSD License;; Public Domain |
-| pydantic | 2.13.5 | MIT |
-| pydantic-core | 2.46.5 | MIT |
-| pyppmd | 1.3.1 | LGPL-2.1-or-later |
-| python-dateutil | 2.9.0.post0 | Apache Software License;; BSD License |
-| python-dotenv | 1.2.3 | BSD-3-Clause |
-| setuptools | 83.0.0 | MIT |
+| pycryptodomex | 3.24.2 | BSD License;; Public Domain |
+| pydantic | 2.14.4 | MIT |
+| pydantic-core | 2.50.5 | MIT |
+| pyppmd | 1.3.3 | LGPL-2.1-or-later |
+| python-dateutil | 4.0.0 | BSD-3-Clause |
+| python-dotenv | 1.2.4 | BSD-3-Clause |
+| setuptools | 84.2.1 | MIT |
 | starlette | 1.10.0 | BSD-3-Clause |
-| texttable | 1.7.0 | MIT License |
-| tomlkit | 0.15.1 | MIT License |
+| texttable | 1.7.5 | MIT |
+| tomlkit | 0.15.3 | MIT |
 | typing-extensions | 4.16.0 | PSF-2.0 |
-| typing-inspection | 0.4.4 | MIT |
-| tzdata | 2026.4 | Apache-2.0 |
+| typing-inspection | 0.4.5 | MIT |
+| tzdata | 2026.6 | Apache-2.0 |
 | watchdog | 7.1.1 | Apache-2.0 |

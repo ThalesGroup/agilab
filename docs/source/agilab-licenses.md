@@ -29,12 +29,12 @@ Audit notes:
 | agi-app-sklearn-pipeline | 2026.11.02 | BSD-3-Clause |
 | agi-app-uav-relay-queue | 2026.12.14 | BSD-3-Clause |
 | agi-app-weather-forecast | 2026.12.14 | BSD-3-Clause |
-| agi-apps | 2026.12.14 | BSD-3-Clause |
-| agi-cluster | 2026.12.14 | BSD-3-Clause |
-| agi-core | 2026.12.14 | BSD-3-Clause |
+| agi-apps | 2026.12.15 | BSD-3-Clause |
+| agi-cluster | 2026.12.15 | BSD-3-Clause |
+| agi-core | 2026.12.15 | BSD-3-Clause |
 | agi-env | 2026.12.14 | BSD-3-Clause |
 | agi-gui | 2026.12.14 | BSD-3-Clause |
-| agi-node | 2026.12.14 | BSD-3-Clause |
+| agi-node | 2026.12.15 | BSD-3-Clause |
 | agi-pages | 2026.12.14 | BSD-3-Clause |
 | agi-web | 2026.12.14 | BSD-3-Clause |
 | aiohappyeyeballs | 2.7.1 | Python Software Foundation License |
@@ -43,7 +43,7 @@ Audit notes:
 | altair | 6.4.0 | BSD-3-Clause |
 | annotated-doc | 0.0.7 | MIT |
 | annotated-types | 0.8.0 | MIT |
-| anyio | 4.15.1 | MIT |
+| anyio | 4.16.0 | MIT |
 | anywidget | 0.11.0 | MIT |
 | appnope | 1.0.0 | BSD-2-Clause |
 | argon2-cffi | 25.1.0 | MIT |
@@ -51,58 +51,58 @@ Audit notes:
 | arrow | 1.4.0 | Apache Software License |
 | asttokens | 3.0.2 | Apache 2.0 |
 | async-lru | 2.5.0 | MIT License |
-| asyncssh | 2.24.0 | EPL-2.0;; GPL-2.0-or-later |
+| asyncssh | 2.24.2 | EPL-2.0;; GPL-2.0-or-later |
 | attrs | 26.1.0 | MIT |
 | babel | 2.19.0 | BSD-3-Clause |
-| backports-zstd | 1.7.0 | PSF-2.0 |
+| backports-zstd | 1.9.0 | PSF-2.0 |
 | beautifulsoup4 | 4.15.0 | MIT License |
 | boolean-py | 5.0 | BSD-2-Clause |
 | bottleneck | 1.6.1 | BSD-2-Clause |
-| brotli | 1.2.0 | MIT |
+| brotli | 1.2.1 | MIT |
 | build | 1.6.1 | MIT |
 | cachecontrol | 0.15.0 | Apache-2.0 |
 | cachetools | 8.0.5 | MIT |
-| certifi | 2026.7.22 | Mozilla Public License 2.0 _MPL 2.0_ |
+| certifi | 2026.11.20 | Mozilla Public License 2.0 _MPL 2.0_ |
 | cffi | 2.1.1 | MIT-0 |
 | cftime | 1.6.6.1 | MIT |
 | chardet | 7.7.0 | 0BSD |
 | charset-normalizer | 3.4.7 | MIT |
 | chronos-forecasting | 3.0.0 | Apache Software License |
 | chz | 0.4.0 | MIT License |
-| click | 8.5.0 | BSD-3-Clause |
-| cloudpickle | 3.1.2 | BSD License |
+| click | 8.5.1 | BSD-3-Clause |
+| cloudpickle | 3.1.3 | BSD-3-Clause |
 | comm | 0.2.3 | BSD License |
 | contourpy | 1.4.0 | BSD-3-Clause |
-| coverage | 7.16.1 | Apache-2.0 |
-| cryptography | 50.0.1 | Apache-2.0;; BSD-3-Clause |
+| coverage | 7.18.0 | Apache-2.0 |
+| cryptography | 51.0.1 | Apache-2.0;; BSD-3-Clause |
 | cycler | 0.12.1 | BSD License |
 | cyclonedx-bom | 9.0.2 | Apache Software License |
 | cyclonedx-python-lib | 11.14.0 | Apache Software License |
-| cython | 3.3.0 | Apache-2.0 |
-| dask | 2026.8.0 | BSD-3-Clause |
+| cython | 3.3.2 | Apache-2.0 |
+| dask | 2026.11.0 | BSD-3-Clause |
 | databricks-sdk | 0.176.0 | Apache Software License |
 | datasets | 5.2.0 | Apache Software License |
 | debugpy | 1.8.22 | MIT License |
 | defusedxml | 0.7.1 | Python Software Foundation License |
 | deprecation | 2.1.0 | Apache Software License |
 | dill | 0.4.1 | BSD License |
-| distributed | 2026.8.0 | BSD-3-Clause |
+| distributed | 2026.11.0 | BSD-3-Clause |
 | distro | 1.9.0 | Apache Software License |
 | dnspython | 2.9.2 | ISC |
 | docker | 7.2.0 | Apache-2.0 |
-| docutils | 0.23 | BSD License;; GNU General Public License _GPL_;; Public Domain |
+| docutils | 0.23.1 | BSD License;; GNU General Public License _GPL_;; Public Domain |
 | duckdb | 2.0.1 | MIT License |
 | einops | 0.8.2 | MIT License |
 | email-validator | 2.4.0 | The Unlicense _Unlicense_ |
-| executing | 2.2.1 | MIT License |
+| executing | 2.3.0 | MIT License |
 | faiss-cpu | 1.16.1 | MIT |
 | fastapi | 0.168.0 | MIT |
 | fastjsonschema | 2.22.3 | BSD License |
 | filelock | 4.5.3 | MIT |
-| fonttools | 4.65.0 | MIT |
+| fonttools | 4.69.1 | MIT |
 | fqdn | 1.6.0 | MPL-2.0 |
 | frozenlist | 1.8.0 | Apache-2.0 |
-| fsspec | 2026.7.0 | BSD-3-Clause |
+| fsspec | 2026.9.0 | BSD-3-Clause |
 | geopandas | 1.2.1 | BSD-3-Clause |
 | gitdb | 4.0.12 | BSD License |
 | gitpython | 3.2.1 | BSD-3-Clause |
@@ -115,24 +115,24 @@ Audit notes:
 | html2text | 2025.4.15 | GPL-3.0-or-later |
 | httpcore | 1.0.9 | BSD-3-Clause |
 | httpcore2 | 2.18.1 | BSD-3-Clause |
-| httpx | 0.28.1 | BSD License |
+| httpx | 0.29.0 | BSD-3-Clause |
 | httpx2 | 2.18.1 | BSD-3-Clause |
 | huggingface-hub | 2.7.0 | Apache Software License |
-| humanize | 4.16.0 | MIT |
+| humanize | 4.17.0 | MIT |
 | id | 1.6.1 | Apache Software License |
-| idna | 3.20 | BSD-3-Clause |
+| idna | 3.22 | BSD-3-Clause |
 | importlib-metadata | 10.2.0 | Apache-2.0 |
 | inflate64 | 1.0.4 | GNU Lesser General Public License v2;; later _LGPLv2__ |
-| iniconfig | 2.3.0 | MIT |
+| iniconfig | 2.3.1 | MIT |
 | ipykernel | 7.4.0 | BSD-3-Clause |
-| ipython | 9.17.1 | BSD-3-Clause |
-| ipython-pygments-lexers | 1.1.1 | BSD License |
+| ipython | 9.19.1 | BSD-3-Clause |
+| ipython-pygments-lexers | 1.2.0 | BSD-3-Clause |
 | ipywidgets | 8.1.9 | BSD License |
 | isoduration | 20.11.0 | ISC License _ISCL_ |
 | jaraco-classes | 3.4.0 | MIT License |
 | jaraco-context | 6.1.2 | MIT |
 | jaraco-functools | 4.6.0 | MIT |
-| jedi | 0.20.0 | MIT License |
+| jedi | 0.20.2 | MIT License |
 | jinja2 | 3.1.6 | BSD License |
 | jiter | 0.19.0 | MIT |
 | joblib | 1.6.0 | BSD-3-Clause |
@@ -173,9 +173,9 @@ Audit notes:
 | llguidance | 1.9.1 | MIT |
 | locket | 1.0.0 | BSD License |
 | lxml | 6.2.1 | BSD-3-Clause |
-| markdown-it-py | 4.2.0 | MIT License |
-| markupsafe | 3.0.3 | BSD-3-Clause |
-| matplotlib | 3.10.0 | Python Software Foundation License |
+| markdown-it-py | 4.3.0 | MIT License |
+| markupsafe | 3.0.4 | BSD-3-Clause |
+| matplotlib | 3.11.2 | Python Software Foundation License |
 | matplotlib-inline | 0.2.2 | BSD-3-Clause |
 | mdurl | 0.1.2 | MIT License |
 | meteorjson | 3.13.0 | MIT_;; MPL-2.0;; _Apache-2.0 |
@@ -187,23 +187,23 @@ Audit notes:
 | mlx-lm | 0.32.2 | MIT |
 | mlx-metal | 0.32.5 | MIT |
 | mlx-vlm | 0.8.4 | MIT License |
-| more-itertools | 11.1.0 | MIT |
+| more-itertools | 11.2.1 | MIT |
 | mpmath | 1.4.1 | BSD-3-Clause |
-| msgpack | 1.2.2 | Apache-2.0 |
+| msgpack | 1.2.4 | Apache-2.0 |
 | multidict | 7.2.1 | Apache-2.0 |
 | multiprocess | 0.70.19 | BSD License |
 | multivolumefile | 0.2.3 | GNU Lesser General Public License v2;; later _LGPLv2__ |
-| narwhals | 2.26.0 | MIT |
+| narwhals | 2.31.0 | MIT |
 | nbclient | 0.11.0 | BSD License |
 | nbconvert | 7.18.0 | BSD License |
 | nbformat | 5.11.1 | BSD License |
 | nest-asyncio2 | 1.7.4 | BSD License |
 | netcdf4 | 1.7.5.1.post1 | MIT |
-| networkx | 3.6.1 | BSD-3-Clause |
-| nh3 | 0.3.7 | MIT |
+| networkx | 3.7 | BSD-3-Clause |
+| nh3 | 0.3.8 | MIT |
 | notebook-shim | 0.2.4 | BSD License |
 | numexpr | 2.14.2 | MIT |
-| numpy | 2.3.5 | BSD License |
+| numpy | 2.5.5 | 0BSD;; BSD-3-Clause;; CC0-1.0;; MIT;; Zlib |
 | ollama | 0.6.5 | MIT |
 | openai | 3.69.0 | Apache-2.0 |
 | openai-harmony | 0.0.8 | UNKNOWN |
@@ -218,21 +218,21 @@ Audit notes:
 | opentelemetry-semantic-conventions | 0.67b1 | Apache-2.0 |
 | ormsgpack | 1.13.1 | Apache-2.0;; MIT |
 | packageurl-python | 0.17.6 | MIT License |
-| packaging | 26.3 | Apache-2.0;; BSD-2-Clause |
+| packaging | 26.4 | Apache-2.0;; BSD-2-Clause |
 | pandas | 2.3.3 | BSD License |
 | pandocfilters | 1.5.1 | BSD License |
-| parso | 0.8.7 | MIT License |
+| parso | 0.8.8 | MIT License |
 | partd | 1.4.2 | BSD |
 | pathspec | 1.1.1 | Mozilla Public License 2.0 _MPL 2.0_ |
 | pexpect | 4.9.0 | ISC License _ISCL_ |
 | pillow | 13.0.0 | MIT-CMU |
-| pip | 26.2.1 | MIT |
+| pip | 26.3.1 | MIT |
 | pip-api | 0.0.35 | Apache Software License |
 | pip-audit | 2.10.1 | Apache Software License |
 | pip-requirements-parser | 32.0.1 | MIT |
-| platformdirs | 4.11.10 | MIT |
+| platformdirs | 4.15.1 | MIT |
 | plotly | 7.2.0 | MIT |
-| pluggy | 1.6.0 | MIT License |
+| pluggy | 1.7.0 | MIT License |
 | polars | 2.2.0 | MIT License |
 | polars-runtime-32 | 2.2.0 | MIT License |
 | prometheus-client | 0.26.0 | Apache-2.0;; BSD-2-Clause |
@@ -244,33 +244,33 @@ Audit notes:
 | ptyprocess | 0.7.0 | ISC License _ISCL_ |
 | pure-eval | 0.2.4 | MIT License |
 | py-serializable | 2.2.0 | Apache Software License |
-| py7zr | 1.1.3 | LGPL-2.1-or-later |
+| py7zr | 1.1.4 | LGPL-2.1-or-later |
 | pyarrow | 26.0.1 | Apache-2.0 |
 | pyasn1 | 0.6.5 | BSD-2-Clause |
 | pyasn1-modules | 0.4.2 | BSD License |
 | pybcj | 1.0.8 | LGPL-2.1-or-later |
-| pycparser | 3.0 | BSD-3-Clause |
-| pycryptodomex | 3.23.0 | BSD License;; Public Domain |
-| pydantic | 2.13.5 | MIT |
-| pydantic-core | 2.46.5 | MIT |
+| pycparser | 3.12 | BSD-3-Clause |
+| pycryptodomex | 3.24.2 | BSD License;; Public Domain |
+| pydantic | 2.14.4 | MIT |
+| pydantic-core | 2.50.5 | MIT |
 | pydeck | 0.9.4 | Apache License 2.0 |
 | pygments | 2.21.0 | BSD-2-Clause |
 | pyjwt | 2.15.1 | MIT |
 | pyogrio | 0.13.0 | MIT License |
-| pyparsing | 3.3.2 | MIT |
+| pyparsing | 3.3.3 | MIT |
 | pypdf | 7.4.0 | BSD-3-Clause |
-| pyppmd | 1.3.1 | LGPL-2.1-or-later |
+| pyppmd | 1.3.3 | LGPL-2.1-or-later |
 | pyproj | 3.8.0 | MIT |
 | pyproject-hooks | 1.3.3 | MIT |
 | pypsa | 1.4.0 | MIT License |
 | pytest | 9.1.1 | MIT |
-| pytest-asyncio | 1.4.0 | Apache-2.0 |
+| pytest-asyncio | 1.5.0 | Apache-2.0 |
 | pytest-cov | 7.1.0 | MIT |
-| python-dateutil | 2.9.0.post0 | Apache Software License;; BSD License |
-| python-dotenv | 1.2.3 | BSD-3-Clause |
+| python-dateutil | 4.0.0 | BSD-3-Clause |
+| python-dotenv | 1.2.4 | BSD-3-Clause |
 | python-json-logger | 4.2.0 | BSD-2-Clause |
 | python-multipart | 0.0.34 | Apache-2.0 |
-| pyyaml | 6.0.3 | MIT License |
+| pyyaml | 6.0.5 | MIT License |
 | pyzmq | 27.3.0 | BSD-3-Clause |
 | rapidfuzz | 3.14.7 | MIT |
 | readme-renderer | 46.0 | Apache-2.0 |
@@ -288,15 +288,15 @@ Audit notes:
 | rpds-py | 2026.9.1 | MIT |
 | ruff | 0.17.7 | MIT |
 | safetensors | 0.8.0 | Apache Software License |
-| scikit-learn | 1.9.1 | BSD-3-Clause |
-| scipy | 1.16.3 | BSD License |
+| scikit-learn | 1.10.0 | BSD-3-Clause |
+| scipy | 1.18.1 | BSD License |
 | seaborn | 0.13.2 | BSD License |
 | securesystemslib | 1.6.0 | MIT |
 | send2trash | 2.2.0 | BSD-3-Clause |
 | sentence-transformers | 6.3.0 | Apache-2.0 |
 | sentencepiece | 0.2.3 | Apache-2.0 |
-| setuptools | 83.0.0 | MIT |
-| shapely | 2.1.2 | BSD License |
+| setuptools | 84.2.1 | MIT |
+| shapely | 2.2.0 | BSD-3-Clause |
 | shellingham | 1.5.4 | ISC License _ISCL_ |
 | sigstore | 4.6.0 | Apache-2.0 |
 | sigstore-models | 0.0.8 | UNKNOWN |
@@ -317,16 +317,16 @@ Audit notes:
 | tenacity | 9.2.1 | Apache-2.0 |
 | termcolor | 3.4.0 | MIT |
 | terminado | 0.19.0 | BSD License |
-| texttable | 1.7.0 | MIT License |
-| threadpoolctl | 3.7.0 | BSD-3-Clause |
+| texttable | 1.7.5 | MIT |
+| threadpoolctl | 3.8.0 | BSD-3-Clause |
 | tiktoken | 0.14.0 | MIT License |
 | tokenizers | 0.23.3 | Apache Software License |
-| tomli | 2.4.1 | MIT |
+| tomli | 2.5.0 | MIT |
 | tomli-w | 1.2.0 | MIT License |
-| tomlkit | 0.15.1 | MIT License |
-| toolz | 1.1.0 | BSD-3-Clause |
+| tomlkit | 0.15.3 | MIT |
+| toolz | 1.2.0 | BSD-3-Clause |
 | torch | 2.15.0 | Apache-2.0;; Apache-2.0 WITH LLVM-exception;; BSD-2-Clause;; BSD-3-Clause;; BSL-1.0;; ISC;; MIT;; Zlib |
-| tornado | 6.5.10 | Apache Software License |
+| tornado | 6.6.2 | Apache Software License |
 | tqdm | 4.70.1 | MIT;; MPL-2.0 |
 | traitlets | 5.16.1 | BSD License |
 | transformers | 5.27.1 | Apache 2.0 License |
@@ -336,15 +336,15 @@ Audit notes:
 | twine | 7.0.0 | Apache-2.0 |
 | typer | 0.29.3 | MIT |
 | typing-extensions | 4.16.0 | PSF-2.0 |
-| typing-inspection | 0.4.4 | MIT |
-| tzdata | 2026.4 | Apache-2.0 |
+| typing-inspection | 0.4.5 | MIT |
+| tzdata | 2026.6 | Apache-2.0 |
 | uri-template | 1.3.0 | MIT License |
-| urllib3 | 2.8.0 | MIT |
+| urllib3 | 2.8.1 | MIT |
 | uuid-utils | 1.3.0 | BSD-3-Clause |
 | uvicorn | 0.57.0 | BSD-3-Clause |
 | validators | 0.36.0 | MIT License |
 | watchdog | 7.1.1 | Apache-2.0 |
-| wcwidth | 0.8.4 | MIT |
+| wcwidth | 0.9.6 | MIT License |
 | webcolors | 25.10.0 | BSD License |
 | websocket-client | 1.9.2 | Apache-2.0 |
 | websockets | 17.4 | BSD-3-Clause |
