@@ -1,5 +1,11 @@
 """Opt-in selected-action tools. Approval authority stays outside MCP."""
 
+from agilab.agent_runtime.campaign import (
+    MAX_SECONDS,
+    MAX_TRIALS,
+    CampaignError,
+    Campaigns,
+)
 from agilab.agent_runtime.experiment_comparison import compare_observations
 from agilab.agent_runtime.tasks import TaskStateError, TaskStore, summary
 
@@ -19,6 +25,8 @@ def _review(operation, *args, **kwargs):
     """Keep local paths and raw evidence failures out of review responses."""
     try:
         return operation(*args, **kwargs)
+    except CampaignError:
+        raise
     except TaskStateError as exc:
         raise ValueError(
             f"{exc} Use read_agent_task to refresh the status and attempt."
@@ -33,7 +41,13 @@ def _review(operation, *args, **kwargs):
 class TaskTools:
     def __init__(self, store: TaskStore):
         self.store = store
+        self.campaigns = Campaigns(store)
         self.tools = {
+            "plan_agent_campaign": self.plan_campaign,
+            "submit_agent_campaign": self.submit_campaign,
+            "list_agent_campaigns": self.list_campaigns,
+            "read_agent_campaign": self.read_campaign,
+            "export_agent_campaign_notebook": self.export_notebook,
             "list_task_actions": self.list_actions,
             "describe_task_action": self.describe_action,
             "list_agent_tasks": self.list_tasks,
@@ -44,6 +58,32 @@ class TaskTools:
             "start_agent_task": self.start,
             "cancel_agent_task": self.cancel,
         }
+
+    def plan_campaign(self, campaign_id, action_ids, max_trials, budget_seconds):
+        return _review(
+            self.campaigns.plan, campaign_id, action_ids, max_trials, budget_seconds
+        )
+
+    def submit_campaign(
+        self, campaign_id, action_ids, max_trials, budget_seconds, plan_sha256
+    ):
+        return _review(
+            self.campaigns.submit,
+            campaign_id,
+            action_ids,
+            max_trials,
+            budget_seconds,
+            plan_sha256,
+        )
+
+    def list_campaigns(self, *, offset=0, limit=20):
+        return _review(self.campaigns.list, offset=offset, limit=limit)
+
+    def read_campaign(self, campaign_id):
+        return _review(self.campaigns.read, campaign_id)
+
+    def export_notebook(self, campaign_id):
+        return _review(self.campaigns.notebook, campaign_id)
 
     def list_actions(self, *, offset: int = 0, limit: int = 20):
         return self.store.actions(offset=offset, limit=limit)
@@ -111,7 +151,58 @@ def descriptors():
         "offset": {"type": "integer", "minimum": 0, "maximum": 100000},
         "limit": {"type": "integer", "minimum": 1, "maximum": 100},
     }
+    campaign = {"campaign_id": identifier}
+    limits = {
+        "max_trials": {"type": "integer", "minimum": 2, "maximum": MAX_TRIALS},
+        "budget_seconds": {"type": "integer", "minimum": 1, "maximum": MAX_SECONDS},
+    }
+    preview = {
+        **campaign,
+        **limits,
+        "action_ids": {
+            "type": "array",
+            "maxItems": MAX_TRIALS,
+            "minItems": 2,
+            "items": identifier,
+        },
+    }
+    submission = {**preview, "plan_sha256": digest}
     definitions = [
+        (
+            "plan_agent_campaign",
+            "Preview distinct, scored registered actions. Reserve both per-command timeouts for one attempt of each action.",
+            preview,
+            list(preview),
+            True,
+        ),
+        (
+            "submit_agent_campaign",
+            "Persist the previewed plan and submit its tasks for individual local approval. Repeat the same request to finish interrupted submission.",
+            submission,
+            list(submission),
+            False,
+        ),
+        (
+            "list_agent_campaigns",
+            "Recover campaign ids and plan digests after reconnecting.",
+            page,
+            [],
+            True,
+        ),
+        (
+            "read_agent_campaign",
+            "Verify observed results, remaining actions, measured time and the final ranking of accepted trials.",
+            campaign,
+            list(campaign),
+            True,
+        ),
+        (
+            "export_agent_campaign_notebook",
+            "Return a self-contained, editable analysis notebook for a complete campaign without writing files.",
+            campaign,
+            list(campaign),
+            True,
+        ),
         (
             "list_task_actions",
             "List operator-registered experiment ids and plan digests.",
@@ -249,7 +340,77 @@ def descriptors():
             },
         },
     }
+    shared = {
+        **campaign,
+        **limits,
+        "sha256": digest,
+        "cohort_sha256": digest,
+        "reserved_command_seconds": {"type": "integer"},
+        "metric": {
+            "type": "object",
+            "required": ["name", "unit", "direction", "sample_count"],
+        },
+    }
+    trials = {
+        "type": "array",
+        "maxItems": MAX_TRIALS,
+        "items": {
+            "type": "object",
+            "required": ["action_id", "plan_sha256", "timeout_seconds"],
+        },
+    }
+    ranked = {"type": "array", "maxItems": MAX_TRIALS, "items": identifier}
+    trial_status = {
+        **trials["items"],
+        "required": [
+            *trials["items"]["required"],
+            "status",
+            "attempt",
+            "task_id",
+            "next_action",
+            "score",
+            "duration_seconds",
+            "receipt_sha256",
+        ],
+        "properties": {
+            **action,
+            **current,
+            "status": {"type": "string"},
+            "next_action": {"type": ["string", "null"]},
+            "score": {"type": ["number", "null"]},
+            "duration_seconds": {"type": ["number", "null"]},
+            "receipt_sha256": {"type": ["string", "null"]},
+        },
+    }
+    report = output(
+        **shared,
+        plan_sha256=digest,
+        trials={**trials, "items": trial_status},
+        complete={"type": "boolean"},
+        ranking=ranked,
+        leaders=ranked,
+        measured_trials={"type": "integer"},
+        observed_command_seconds={"type": ["number", "null"]},
+    )
     outputs = {
+        "plan_agent_campaign": output(**shared, actions=trials),
+        "submit_agent_campaign": report,
+        "read_agent_campaign": report,
+        "list_agent_campaigns": listing(
+            "campaigns",
+            {
+                "type": "object",
+                "required": ["campaign_id", "plan_sha256"],
+                "properties": {**campaign, "plan_sha256": digest},
+            },
+        ),
+        "export_agent_campaign_notebook": output(
+            **campaign,
+            sha256=digest,
+            report_sha256=digest,
+            notebook_sha256=digest,
+            notebook={"type": "object", "required": ["nbformat", "metadata", "cells"]},
+        ),
         "list_task_actions": listing(
             "actions",
             {"type": "object", "properties": action, "required": list(action)},

@@ -592,6 +592,93 @@ and retry remain local operator actions. Prepared trusted Python runs with
 operator permissions and can access external resources. This adapter does
 not implement or advertise the experimental MCP Tasks protocol.
 
+Scored experiment campaigns
+----------------------------
+
+Use a campaign to compare two to sixteen registered actions with the same
+frozen evaluation data, grader, checks, outputs and metric. Only the local
+operator prepares and registers an action. For a first example, prepare the
+bundled mean calculation in a new directory and connect a client to its store.
+
+.. code-block:: bash
+
+   python -m agilab.agent_runtime.campaign prepare-demo /tmp/agilab-mean-tasks
+   agilab-mcp serve --task-root /tmp/agilab-mean-tasks
+
+Call ``agent_quickstart`` first. Preview ``plan_agent_campaign`` with these
+arguments.
+
+.. code-block:: json
+
+   {
+     "campaign_id": "mean",
+     "action_ids": ["baseline", "candidate"],
+     "max_trials": 2,
+     "budget_seconds": 240
+   }
+
+The plan reserves one entrypoint timeout and one grader timeout per action.
+This bounds the configured command time for those attempts. It excludes
+queuing, setup, termination overhead and external side effects. The report
+separately totals observed command durations for trials with verified receipts.
+A null total means there were no such observations.
+
+#. Call ``submit_agent_campaign`` with the same arguments plus
+   ``plan_sha256`` set to the preview's ``sha256``. Submission saves the plan
+   and requests approval for each task. It never approves or starts a command.
+#. Review and approve each task locally with its own ``plan_sha256`` and
+   ``attempt`` as described above. Use ``start_agent_task`` for each approved
+   trial. An agent can start independent trials concurrently.
+#. Recover the id with ``list_agent_campaigns``. Call ``read_agent_campaign``
+   with ``campaign_id`` and follow each trial's ``next_action``. Repeat the
+   original submission to finish a partial request. Existing task ids stay
+   unchanged. A local retry supersedes the first attempt and falls outside
+   the campaign budget. Use a fresh campaign id for a new series.
+#. Once all trials are terminal, inspect ``ranking`` and ``leaders``. Only
+   independently accepted scores qualify. Equal scores share first place.
+   An empty ranking means no trial qualified. The demo excludes the baseline
+   that counts missing values as zeros. The candidate's absolute error is zero.
+
+For a custom action, declare the objective with the local experiment
+preparation option ``--metric absolute_error value minimize 1``. The fields
+are name, unit, direction (``minimize`` or ``maximize``) and sample count.
+Use ``--timeout-seconds`` to set each command timeout and repeat
+``--argument`` to freeze entrypoint arguments. The trusted grader must add
+a ``score`` object to its ordinary acceptance response. The example below
+reports the absolute error of one estimated mean.
+
+.. code-block:: json
+
+   {
+     "schema": "agilab.agent_experiment_acceptance.v1",
+     "checks": {"finite_mean": true, "missing_values_excluded": true},
+     "score": {
+       "schema": "agilab.eval_score.v1", "status": "pass",
+       "metric": "absolute_error", "value": 0.0, "unit": "value",
+       "direction": "minimize", "sample_count": 1
+     }
+   }
+
+Missing, nonfinite or incompatible scores fail acceptance for scored plans.
+Plans without a metric keep their original check-based behavior.
+
+Call ``export_agent_campaign_notebook`` with ``campaign_id`` to receive
+the notebook as JSON without writing to the server. Alternatively, export the
+notebook and its file manifest into a fresh local directory and verify both
+against the store.
+
+.. code-block:: bash
+
+   python -m agilab.agent_runtime.campaign export /tmp/agilab-mean-tasks mean --output /tmp/agilab-mean-review
+   python -m agilab.agent_runtime.campaign verify /tmp/agilab-mean-tasks mean --output /tmp/agilab-mean-review
+
+Open ``agilab-campaign-mean.ipynb`` in a fresh Python kernel. Its editable
+cells check the embedded report digest, recompute the ranking and explore a
+runtime limit. These cells analyze the recorded observations without running
+the original programs. Editing the exported file changes its digest. Verify
+the original before editing a working copy. Review action ids and metrics
+before sharing the notebook.
+
 Where to read the repo-local files
 ----------------------------------
 

@@ -301,7 +301,14 @@ def server_manifest(task_store=None) -> dict[str, Any]:
         "name": "agilab-mcp",
         "mode": "read-only" if task_store is None else "registered-experiments",
         "tools": tool_descriptors(task_store),
-        "dangerous_tools": [] if task_store is None else ["submit_agent_task", "start_agent_task", "cancel_agent_task"],
+        "dangerous_tools": []
+        if task_store is None
+        else [
+            "submit_agent_task",
+            "submit_agent_campaign",
+            "start_agent_task",
+            "cancel_agent_task",
+        ],
         "policy": {
             "read_only": task_store is None,
             "local_files_only": task_store is None,
@@ -476,6 +483,8 @@ class ProtocolSession:
                 "Wait for local operator approval, then start_agent_task with the observed attempt. Poll read_agent_task. Cancellation is persistent.",
                 "After reconnecting, use list_agent_tasks to recover task ids and current attempts. Recheck status before acting.",
                 "Use read_agent_task_result for verified outcomes and compare_agent_tasks for two distinct observations on the same cohort and interpreter.",
+                "For a scored series, preview plan_agent_campaign. Pass its sha256 as plan_sha256 to submit_agent_campaign with the same arguments. Approve locally and start each task separately.",
+                "Recover with list_agent_campaigns and read_agent_campaign. Follow each next_action, then export_agent_campaign_notebook for a complete campaign.",
             ]
         )
         return result

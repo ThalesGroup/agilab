@@ -28,6 +28,7 @@ def cohort_digest(plan: dict) -> str:
             "files": [f for f in plan["files"] if f["path"] != plan["entrypoint"]],
             "grader": plan["grader"],
             "checks": plan["checks"],
+            **({"metric": plan["metric"]} if "metric" in plan else {}),
             "outputs": plan["outputs"],
         }
     )

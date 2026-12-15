@@ -49,6 +49,10 @@ class TaskStateError(ValueError):
     """A state transition or prerequisite the caller can act on without local paths."""
 
 
+def task_id_for(idempotency_key: str) -> str:
+    return sha256_payload({"request": identifier(idempotency_key)})[:32]
+
+
 def identifier(value: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value):
         raise ValueError("Expected an ASCII identifier of 1-80 letters, digits, _ or -")
@@ -135,6 +139,7 @@ class TaskStore:
             "input_bytes": sum(item["size_bytes"] for item in plan["files"]),
             "output_count": len(plan["outputs"]),
             "checks": plan["checks"],
+            **({"metric": plan["metric"]} if "metric" in plan else {}),
             "timeout_seconds": plan["timeout_seconds"],
         }
 
@@ -236,12 +241,24 @@ class TaskStore:
         )
         return result
 
-    def submit(self, action_id: str, idempotency_key: str):
+    def submit(
+        self,
+        action_id: str,
+        idempotency_key: str,
+        *,
+        expected_plan_sha256: str | None = None,
+    ):
         """A request key names one task forever; reuse with a different plan fails."""
-        identifier(idempotency_key)
+        task_id = task_id_for(idempotency_key)
         with self.locked():
             action, _ = self._action(action_id)
-            task_id = sha256_payload({"request": idempotency_key})[:32]
+            if (
+                expected_plan_sha256 is not None
+                and action["plan_sha256"] != expected_plan_sha256
+            ):
+                raise TaskStateError(
+                    "The campaign plan changed. Inspect the action again."
+                )
             try:
                 existing = self._load(task_id)
             except FileNotFoundError:

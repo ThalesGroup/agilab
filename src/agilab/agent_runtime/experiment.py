@@ -27,6 +27,7 @@ from agilab.agent_runtime.agent_run import (
 )
 from agilab.agent_runtime.agent_trace import utc_now
 from agilab.evidence.evidence_contract import sha256_file, sha256_payload
+from agilab.evidence.evaluation import _metric, _score
 from agilab.evidence.skill_evaluation import persist_evaluation
 
 PLAN_SCHEMA = "agilab.agent_experiment_plan.v1"
@@ -125,6 +126,17 @@ def check_seal(payload: dict[str, Any], schema: str) -> None:
         raise ValueError("Experiment schema or content digest mismatch")
 
 
+def _experiment_metric(metric: dict[str, Any]) -> dict[str, Any]:
+    """Use the app evaluation contract with compact, public metric identifiers."""
+    _metric(metric)
+    for field in ("name", "unit"):
+        if not re.fullmatch(r"[A-Za-z0-9_%./-]{1,64}", metric[field]):
+            raise ValueError("Invalid metric name or unit")
+    if metric["sample_count"] > 2**53 - 1:
+        raise ValueError("Metric sample count exceeds the portable integer range")
+    return dict(metric)
+
+
 def prepare_experiment(
     *,
     source_root: Path,
@@ -136,6 +148,7 @@ def prepare_experiment(
     checks: Sequence[str],
     arguments: Sequence[str] = (),
     timeout_seconds: int = 60,
+    metric: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Freeze only explicitly selected local files into a new evidence directory."""
     source_root, output_dir = source_root.resolve(), output_dir.resolve()
@@ -171,6 +184,7 @@ def prepare_experiment(
         not isinstance(v, str) or len(v) > 4096 for v in arguments
     ):
         raise ValueError("Experiment arguments exceed their bounds")
+    metric_fields = {} if metric is None else {"metric": _experiment_metric(metric)}
     records = [file_record(source_root, name) for name in names]
     if sum(record["size_bytes"] for record in records) > MAX_INPUT_BYTES:
         raise ValueError("Selected experiment files exceed 50 MiB")
@@ -194,6 +208,7 @@ def prepare_experiment(
             "arguments": list(arguments),
             "outputs": output_names,
             "checks": check_names,
+            **metric_fields,
             "timeout_seconds": timeout_seconds,
             "claim_scope": CLAIM_SCOPE,
         }
@@ -251,6 +266,8 @@ def _validate_plan_structure(plan):
         outputs
     ) & set(names):
         raise ValueError("Outputs must be unique and distinct from frozen inputs")
+    if "metric" in plan:
+        _experiment_metric(plan["metric"])
     checks = plan.get("checks")
     if (
         not isinstance(checks, list)
@@ -582,7 +599,11 @@ def _acceptance(plan, path, returncode):
             type(value) is not bool for value in checks.values()
         ):
             raise ValueError("checks")
+        score = {}
+        if "metric" in plan:
+            score["score"] = _score(payload.get("score"), plan["metric"])
         return {
+            **score,
             "status": "passed"
             if returncode == 0 and all(checks.values())
             else "failed",
@@ -729,6 +750,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     prepare.add_argument("--grader", required=True)
     prepare.add_argument("--artifact", action="append", required=True)
     prepare.add_argument("--check", action="append", required=True)
+    prepare.add_argument(
+        "--metric", nargs=4, metavar=("NAME", "UNIT", "DIRECTION", "SAMPLE_COUNT")
+    )
+    prepare.add_argument("--timeout-seconds", type=int, default=60)
+    prepare.add_argument("--argument", action="append", default=[])
     for name in ("run", "verify"):
         command = sub.add_parser(name)
         command.add_argument("root", type=Path)
@@ -747,6 +773,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             grader=args.grader,
             outputs=args.artifact,
             checks=args.check,
+            arguments=args.argument,
+            timeout_seconds=args.timeout_seconds,
+            metric=dict(
+                name=args.metric[0],
+                unit=args.metric[1],
+                direction=args.metric[2],
+                sample_count=int(args.metric[3]),
+            )
+            if args.metric
+            else None,
         )
     elif args.command == "run":
         result = execute_experiment(
