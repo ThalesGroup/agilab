@@ -7,13 +7,16 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 from typing import Any, Sequence
 
 try:
     from pypi_project_preflight import build_report
+    from release.release_tag_guard import is_release_version_tag
 except ModuleNotFoundError:  # pragma: no cover - used when imported as tools.*
     from tools.pypi_project_preflight import build_report
+    from tools.release.release_tag_guard import is_release_version_tag
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,7 +86,7 @@ def render_handoff(tag: str, preflight: dict[str, Any]) -> str:
         if blocker.get("pypi_project")
     )
     if not blockers:
-        lines.append("No missing PyPI projects were detected. Dispatch the release workflow directly.")
+        lines.append("No missing PyPI projects were detected.")
     else:
         for blocker in blockers:
             command = blocker.get("pending_publisher_command") or (
@@ -106,14 +109,29 @@ def render_handoff(tag: str, preflight: dict[str, Any]) -> str:
                     "",
                 ]
             )
+    # Branch dispatch would repeat portable suites even for a signed local result.
+    release_ref = "main"
+    if is_release_version_tag(tag):
+        release_ref = tag
+        lines.extend(
+            [
+                "## Local coverage",
+                "",
+                f"For a new tag, run `./dev release-tag {tag}` in the clean release checkout. "
+                "Review and push the signed tag through the protected release process. "
+                "Keep the local receipt private. Never replace an existing tag. "
+                "A tag without a local declaration runs all coverage on GitHub.",
+                "",
+            ]
+        )
     release_dispatch = [
         "gh workflow run pypi-publish.yaml \\",
         "  -R ThalesGroup/agilab \\",
-        "  --ref main \\",
-        f"  -f release_tag={tag}",
+        f"  --ref {release_ref} \\",
+        f"  -f release_tag={shlex.quote(tag)}",
     ]
     if first_publish_packages:
-        release_dispatch[-1] = f"  -f release_tag={tag} \\"
+        release_dispatch[-1] = f"  -f release_tag={shlex.quote(tag)} \\"
         release_dispatch.append(
             f"  -f 'first_publish_packages={first_publish_packages}'"
         )
@@ -139,7 +157,7 @@ def render_handoff(tag: str, preflight: dict[str, Any]) -> str:
             "## Post-release truth check",
             "",
             "```bash",
-            f"uv run python tools/release_status.py --tag {tag}",
+            f"uv run python tools/release_status.py --tag {shlex.quote(tag)}",
             "```",
         ]
     )

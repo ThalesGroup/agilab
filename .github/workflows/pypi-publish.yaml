@@ -135,6 +135,16 @@ jobs:
           version: "0.10.7"
           prune-cache: true
 
+      - name: Verify local release coverage on the signed tag
+        id: local-preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: |
+          python -m tools.release.local_preflight verify \
+            --tag "$RELEASE_TAG" --expected-commit "$GITHUB_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
       - name: Resolve Playwright version for browser cache key
         id: playwright-version
         run: |
@@ -167,14 +177,18 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-py${{ matrix.python-version }}-${{ steps.playwright-version.outputs.version }}-chromium
 
-      - name: Run release preflight tests
+      - name: Run portable coverage for tags without local evidence
+        if: steps.local-preflight.outputs.portable_validated != 'true'
         run: |
-          set -eux
           uv --preview-features extra-build-dependencies run python tools/workflow_parity.py \
             --profile agi-env \
             --profile agi-gui \
+            --profile agi-core-combined
+
+      - name: Run release preflight tests
+        run: |
+          uv --preview-features extra-build-dependencies run python tools/workflow_parity.py \
             --profile ui-frontend-smoke \
-            --profile agi-core-combined \
             --profile shared-core-typing \
             --profile dependency-policy \
             --profile release-proof
