@@ -18,14 +18,21 @@ from pathlib import Path
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
-
-from agilab.environment.log_storage import (  # noqa: E402
-    LOG_CHUNK_BYTES,
-    LOG_COMPRESSION_LEVEL,
-    iter_log_lines,
-)
+# Planning imports this module while measuring the verifier environment.
+# Leaving src on sys.path would expose newly built .egg-info to that verifier.
+_SOURCE = str(ROOT / "src")
+_ADDED_SOURCE = _SOURCE not in sys.path
+if _ADDED_SOURCE:
+    sys.path.insert(0, _SOURCE)
+try:
+    from agilab.environment.log_storage import (
+        LOG_CHUNK_BYTES,
+        LOG_COMPRESSION_LEVEL,
+        iter_log_lines,
+    )
+finally:
+    if _ADDED_SOURCE:
+        sys.path.remove(_SOURCE)
 
 UV_RUN = ("uv", "--preview-features", "extra-build-dependencies", "run")
 DEFAULT_DEV_UV_PROJECT_ENVIRONMENT = ROOT / ".venv-dev"

@@ -103,6 +103,25 @@ def test_pypi_project_preflight_allows_explicit_missing_project_for_first_publis
     assert report["blockers"] == []
 
 
+@pytest.mark.parametrize(
+    ("tag", "ref"),
+    [
+        ("v2026.12.15", "v2026.12.15"),
+        ("v2026.12.15_1-2", "v2026.12.15_1-2"),
+        ("v2026.12.15rc1", "main"),
+    ],
+)
+def test_release_handoff_dispatch_preserves_local_coverage(monkeypatch, tag, ref):
+    monkeypatch.setattr(release_handoff, "_run_text", lambda _command: "")
+    text = release_handoff.render_handoff(
+        tag, {"status": "pass", "summary": {"checked": 1, "blockers": 0}, "blockers": []}
+    )
+    dispatch = text.split("## Release dispatch")[1].split("## Release watch")[0]
+    assert f"--ref {ref} " in dispatch
+    assert f"-f release_tag={tag}" in dispatch
+    assert (f"./dev release-tag {tag}" in text) == (ref == tag)
+
+
 def test_release_handoff_dispatch_allowlist_matches_missing_first_publish_projects(
     monkeypatch,
 ) -> None:
@@ -130,7 +149,8 @@ def test_release_handoff_dispatch_allowlist_matches_missing_first_publish_projec
         },
     )
 
-    assert "pypi-pending-trusted-publisher.yaml" in text
+    assert "pypi-pending-trusted-publisher.yaml -R ThalesGroup/agilab --ref main" in text
+    assert "--ref v2026.05.26 " in text
     assert "-f 'first_publish_packages=agi-page-live-artifacts'" in text
 
 

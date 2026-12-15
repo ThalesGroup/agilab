@@ -240,3 +240,29 @@ def test_dev_entry_point_keeps_signing_explicit(monkeypatch):
         with pytest.raises(SystemExit) as exc:
             local.main()
         assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("source_on_path", [False, True])
+def test_planning_does_not_change_the_receipt_runtime(source_on_path):
+    """A fresh driver must not discover build metadata under src midway."""
+    check = """
+import sys
+sys.path.insert(0, ".")
+from types import SimpleNamespace
+from tools import workflow_parity
+from tools.testing.local_validation_receipt import runtime_identity
+
+if len(sys.argv) > 1:
+    sys.path.append(sys.argv[1])
+before = list(sys.path)
+identity = runtime_identity()
+workflow_parity._profile_commands(SimpleNamespace(
+    components=None, skills=None, app_path=None, worker_copy=None, polars_output_dir=None,
+))
+assert sys.path == before, [entry for entry in sys.path if entry not in before]
+assert runtime_identity() == identity
+"""
+    args = [sys.executable, "-I", "-S", "-c", check]
+    if source_on_path:
+        args.append(str(local.ROOT / "src"))
+    subprocess.run(args, cwd=local.ROOT, check=True)
