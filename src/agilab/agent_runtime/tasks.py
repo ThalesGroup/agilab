@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+from heapq import nsmallest
 import json
 from pathlib import Path
 import re
@@ -29,6 +30,11 @@ from agilab.agent_runtime.experiment import (
     seal,
     verify_experiment,
 )
+from agilab.agent_runtime.experiment_comparison import (
+    ExperimentObservation,
+    cohort_digest,
+    verified_observation,
+)
 from agilab.evidence.evidence_contract import sha256_payload
 from agilab.evidence.skill_evaluation import persist_evaluation
 from agilab.security.secret_uri import redact_text
@@ -37,6 +43,10 @@ STATE_SCHEMA = "agilab.agent_task.v1"
 ACTION_SCHEMA = "agilab.agent_task_action.v1"
 TERMINAL = {"completed", "failed", "cancelled", "denied"}
 MAX_REVISIONS = 512
+
+
+class TaskStateError(ValueError):
+    """A state transition or prerequisite the caller can act on without local paths."""
 
 
 def identifier(value: str) -> str:
@@ -64,6 +74,22 @@ def _lease(path: Path, *, wait: bool = False):
                 _unlock_handle(handle)
 
 
+def _page(directory: Path, pattern: str, offset: int, limit: int):
+    if (
+        type(offset) is not int
+        or not 0 <= offset <= 100000
+        or type(limit) is not int
+        or not 1 <= limit <= 100
+    ):
+        raise ValueError("Invalid page bounds")
+    paths = nsmallest(100001, directory.glob(pattern))
+    end = min(offset + limit, 100000)
+    return paths[offset:end], {
+        "next_offset": end if end < min(len(paths), 100000) else None,
+        "truncated": len(paths) > 100000,
+    }
+
+
 class TaskStore:
     """The store and its registered experiment directories are operator-owned."""
 
@@ -82,7 +108,7 @@ class TaskStore:
                 raise TimeoutError("Task store is busy; retry the same operation")
             yield
 
-    def _action(self, action_id):
+    def _registered_plan(self, action_id):
         action = read_json(self.path(f"actions/{identifier(action_id)}.json"))
         check_seal(action, ACTION_SCHEMA)
         if action["action_id"] != action_id:
@@ -91,7 +117,26 @@ class TaskStore:
         plan = load_plan(root)
         if plan["sha256"] != action["plan_sha256"]:
             raise ValueError("Registered plan changed; register a new action")
+        return action, root, plan
+
+    def _action(self, action_id):
+        action, root, _ = self._registered_plan(action_id)
         return action, root
+
+    def describe_action(self, action_id: str) -> dict:
+        """Expose the frozen contract without paths, arguments or source content."""
+        action, _, plan = self._registered_plan(action_id)
+        return {
+            "schema": "agilab.agent_task_action_summary.v1",
+            "action_id": action["action_id"],
+            "plan_sha256": plan["sha256"],
+            "cohort_sha256": cohort_digest(plan),
+            "input_files": len(plan["files"]),
+            "input_bytes": sum(item["size_bytes"] for item in plan["files"]),
+            "output_count": len(plan["outputs"]),
+            "checks": plan["checks"],
+            "timeout_seconds": plan["timeout_seconds"],
+        }
 
     def register(self, action_id: str, experiment: str):
         """Register an already prepared experiment below this store, once."""
@@ -126,34 +171,47 @@ class TaskStore:
         return action
 
     def actions(self, *, offset: int = 0, limit: int = 20):
-        if (
-            type(offset) is not int
-            or not 0 <= offset <= 100000
-            or type(limit) is not int
-            or not 1 <= limit <= 100
-        ):
-            raise ValueError("Invalid action page bounds")
-        paths = sorted(self.path("actions").glob("*.json"))
+        paths, page = _page(self.path("actions"), "*.json", offset, limit)
         rows = []
-        for path in paths[offset : offset + limit]:
+        for path in paths:
             action, _ = self._action(path.stem)
             rows.append(
                 {"action_id": action["action_id"], "plan_sha256": action["plan_sha256"]}
             )
-        next_offset = offset + len(rows)
-        return {
-            "schema": "agilab.agent_task_actions.v1",
-            "actions": rows,
-            "next_offset": next_offset
-            if next_offset < min(len(paths), 100000)
-            else None,
-            "truncated": len(paths) > 100000,
-        }
+        return {"schema": "agilab.agent_task_actions.v1", "actions": rows, **page}
 
-    def _load(self, task_id):
+    def tasks(self, *, offset: int = 0, limit: int = 20) -> dict:
+        """Read a bounded page in task id order, even during initial publication."""
+        paths, page = _page(self.path("tasks"), "[0-9a-f]" * 32, offset, limit)
+        rows = []
+        for path in paths:
+            state = self._load(path.name, allow_unpublished=True)
+            if state is None:
+                # A writer can create the directory before publishing revision zero.
+                continue
+            rows.append(
+                {
+                    key: state[key]
+                    for key in (
+                        "task_id",
+                        "action_id",
+                        "plan_sha256",
+                        "status",
+                        "attempt",
+                        "revision",
+                        "updated_at",
+                        "cancel_requested",
+                    )
+                }
+            )
+        return {"schema": "agilab.agent_task_list.v1", "tasks": rows, **page}
+
+    def _load(self, task_id, *, allow_unpublished=False):
         directory = self.path(f"tasks/{identifier(task_id)}/states")
         paths = sorted(directory.glob("*.json"))
         if not paths:
+            if allow_unpublished:
+                return None
             raise FileNotFoundError("Unknown task id")
         if len(paths) > MAX_REVISIONS:
             raise ValueError("Task revision limit exceeded")
@@ -279,6 +337,34 @@ class TaskStore:
         ):
             raise PermissionError("This exact plan and attempt need local approval")
         return root
+
+    def observation(self, task_id: str, *, attempt: int) -> ExperimentObservation:
+        """Verify the receipt pinned by this task, never an agent-supplied path."""
+        state = self._load(task_id)
+        _check_attempt(state, attempt)
+        record = state["receipt"]
+        if state["status"] not in {"completed", "failed"} or not record:
+            raise TaskStateError(
+                "No result is available. Check task status and wait for a completed or failed attempt with a receipt."
+            )
+        root = self._approved_root(state)
+        attempt_id = f"task-{task_id}-{attempt}"
+        relative = f"attempts/{attempt_id}/receipt.json"
+        if (
+            state["attempt_id"] != attempt_id
+            or record["experiment"] != root.relative_to(self.root).as_posix()
+            or record["path"] != relative
+        ):
+            raise ValueError("Task receipt identity mismatch")
+        observed = verified_observation(root, relative, expected_file=record)
+        if (
+            observed.attempt_id != attempt_id
+            or observed.plan_sha256 != state["plan_sha256"]
+            or (observed.row["status"] == "passed") != (state["status"] == "completed")
+        ):
+            raise ValueError("Verified receipt contradicts this task")
+        _check_attempt(self._load(task_id), attempt)
+        return observed
 
     def _finish(self, state, root, receipt):
         relative = f"attempts/{state['attempt_id']}/receipt.json"
@@ -464,7 +550,7 @@ def _error(exc):
 
 def _check_attempt(state, attempt):
     if type(attempt) is not int or attempt != state["attempt"]:
-        raise ValueError("Attempt changed; inspect the current task before mutation")
+        raise TaskStateError("Attempt changed. Inspect the current task before continuing.")
 
 
 def summary(state):

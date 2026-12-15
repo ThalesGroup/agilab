@@ -9,6 +9,7 @@ execution from a plan annotation.
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path, PurePosixPath
 import platform
@@ -40,11 +41,19 @@ CLAIM_SCOPE = (
 )
 
 
-def read_json(path: Path) -> dict[str, Any]:
+def read_json(
+    path: Path, *, expected_file: dict[str, Any] | None = None
+) -> dict[str, Any]:
     with path.open("rb") as stream:
         data = stream.read(1024 * 1024 + 1)
     if len(data) > 1024 * 1024:
         raise ValueError("Experiment JSON exceeds 1 MiB")
+
+    if expected_file is not None and (
+        len(data) != expected_file["size_bytes"]
+        or sha256(data).hexdigest() != expected_file["sha256"]
+    ):
+        raise ValueError("Receipt bytes differ from the task record")
 
     def pairs(items):
         result = {}
@@ -194,7 +203,7 @@ def prepare_experiment(
 
 
 def load_plan(root: Path) -> dict[str, Any]:
-    plan = read_json(root / "plan.json")
+    plan = read_json(confined(root, "plan.json"))
     check_seal(plan, PLAN_SCHEMA)
     _validate_plan_structure(plan)
     for entry in plan["files"]:
@@ -301,7 +310,8 @@ def _check_inputs(plan: dict[str, Any], workspace: Path) -> None:
 
 def _native_result(root: Path, run_dir: Path) -> dict[str, Any]:
     """Validate native artifacts at recorded relative locations after relocation."""
-    manifest = read_json(run_dir / MANIFEST_FILENAME)
+    manifest_path = (run_dir / MANIFEST_FILENAME).relative_to(root).as_posix()
+    manifest = read_json(confined(root, manifest_path))
     artifacts = manifest["artifacts"]
     references = {}
     for name, filename in (
@@ -340,9 +350,7 @@ def _native_result(root: Path, run_dir: Path) -> dict[str, Any]:
     if not validation["ok"]:
         raise ValueError("Native experiment run evidence failed validation")
     return {
-        "manifest": file_record(
-            root, (run_dir / MANIFEST_FILENAME).relative_to(root).as_posix()
-        ),
+        "manifest": file_record(root, manifest_path),
         "artifacts": references,
         "status": manifest["status"],
         "returncode": manifest["returncode"],
@@ -587,10 +595,13 @@ def _acceptance(plan, path, returncode):
         }
 
 
-def verify_experiment(root: Path, receipt: str) -> dict[str, Any]:
+def load_verified_experiment(
+    root: Path, receipt: str, *, expected_file: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return the exact verified plan and receipt using only retained evidence."""
     root = root.resolve()
     plan = load_plan(root)
-    result = read_json(confined(root, receipt))
+    result = read_json(confined(root, receipt), expected_file=expected_file)
     check_seal(result, RECEIPT_SCHEMA)
     if result["plan_sha256"] != plan["sha256"] or result["input_binding"] != {
         "status": "matched_before_and_after",
@@ -692,10 +703,15 @@ def verify_experiment(root: Path, receipt: str) -> dict[str, Any]:
     )
     if result["acceptance"] != acceptance or result["status"] != expected:
         raise ValueError("Receipt outcome contradicts independent acceptance")
+    return plan, result
+
+
+def verify_experiment(root: Path, receipt: str) -> dict[str, Any]:
+    plan, result = load_verified_experiment(root, receipt)
     return {
         "schema": "agilab.agent_experiment_verification.v1",
         "verification": "passed",
-        "experiment_status": expected,
+        "experiment_status": result["status"],
         "current_source": source_status(plan),
         "receipt_sha256": result["sha256"],
         "claim_scope": CLAIM_SCOPE,

@@ -129,15 +129,15 @@ def test_verified_usage_counts_exact_parsed_artifact(tmp_path, monkeypatch):
     result = compare_experiments(**options)
     assert result["candidate"]["tokens_per_accepted_run"] == 5
     assert result["baseline"]["tokens_per_accepted_run"] is None
-    verify = experiment_comparison.verify_experiment
+    verify = experiment_comparison.load_verified_experiment
 
-    def change_after_verification(root, receipt):
-        result = verify(root, receipt)
+    def change_after_verification(root, receipt, **kwargs):
+        result = verify(root, receipt, **kwargs)
         (root / "attempts/observed/workspace/usage.jsonl").write_text(usage + "\n")
         return result
 
     monkeypatch.setattr(
-        experiment_comparison, "verify_experiment", change_after_verification
+        experiment_comparison, "load_verified_experiment", change_after_verification
     )
     with pytest.raises(ValueError, match="Usage bytes changed"):
         compare_experiments(**options)

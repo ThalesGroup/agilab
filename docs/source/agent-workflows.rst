@@ -548,14 +548,49 @@ MCP remains read-only by default. To explicitly enable selected tasks, launch:
 
    agilab-mcp serve --task-root /tmp/agilab-tasks
 
-``agent_quickstart`` remains read-only and describes both evidence and task
-boundaries. The per-connection adapter adds ``list_task_actions``,
-``submit_agent_task``, ``read_agent_task``, ``start_agent_task`` and
-``cancel_agent_task``. Start/cancel require the observed ``attempt``. The adapter
-accepts registered action ids, not paths, commands or new arguments; approval,
-registration, resume and retry remain local operator actions. Prepared trusted
-Python still runs with operator permissions and can access external resources.
-This adapter does not implement or advertise the experimental MCP Tasks protocol.
+Start with ``agent_quickstart`` on each connection. It reports the tools and
+the boundary for the selected store. Use a separate store for each group of
+clients allowed to see the same tasks and check names.
+
+#. Call ``list_task_actions``, then ``describe_task_action`` with an
+   ``action_id``. Inspect the plan digest, input size, output count, check names
+   and timeout per command. Matching ``cohort_sha256`` values help select two
+   comparable actions before spending time running them.
+#. Call ``submit_agent_task`` with that id and a stable ``idempotency_key``.
+   Wait for local approval of the exact plan and attempt. Use
+   ``start_agent_task`` and poll ``read_agent_task``. Both start and
+   ``cancel_agent_task`` require the observed ``attempt``.
+#. After reconnecting, use ``list_agent_tasks`` to find task ids, attempts,
+   revisions and status. Follow ``next_offset`` until it is null. Pages reflect
+   the live store in task id order. Refresh ``read_agent_task`` before acting.
+#. Call ``read_agent_task_result`` with ``task_id`` and ``attempt`` for a completed
+   or failed task. Check ``result.acceptance.checks`` even if the command
+   succeeded. A missing check verdict is reported as null.
+#. Call ``compare_agent_tasks`` with the observed ids and attempts. For example,
+   replace both ids in these tool arguments with values from the same store.
+
+   .. code-block:: json
+
+      {
+        "baseline_task_id": "replace_with_baseline_id",
+        "baseline_attempt": 1,
+        "candidate_task_id": "replace_with_candidate_id",
+        "candidate_attempt": 1
+      }
+
+Both result tools verify retained evidence against the approved plan, attempt
+and recorded receipt bytes. They work after the original source directory is
+removed. A retry invalidates the previous attempt for these tools. Comparison
+requires distinct receipts, matching frozen inputs apart from the entrypoint,
+the same grader, checks, declared outputs and interpreter. An improvement means
+the baseline failed and the candidate passed. Duration covers the two commands
+in each experiment. Token usage remains unknown in these task results.
+
+Inspection and comparison never run commands or reconcile tasks. The adapter
+accepts registered ids and bounded arguments. Registration, approval, resume
+and retry remain local operator actions. Prepared trusted Python runs with
+operator permissions and can access external resources. This adapter does
+not implement or advertise the experimental MCP Tasks protocol.
 
 Where to read the repo-local files
 ----------------------------------
