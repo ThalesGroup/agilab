@@ -9,7 +9,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = REPO_ROOT / "tools" / "pypi_pending_trusted_publisher.py"
-WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "pypi-pending-trusted-publisher.yaml"
+
 
 
 def _load_module():
@@ -497,26 +497,9 @@ def test_register_rejects_pending_publisher_for_different_project() -> None:
         )
 
 
-def test_pending_trusted_publisher_workflow_uses_release_web_credentials() -> None:
-    text = WORKFLOW_PATH.read_text(encoding="utf-8")
+def test_local_pending_publisher_is_preview_only():
+    from tools.local_actions import PENDING, plan
 
-    assert "workflow_dispatch:" in text
-    assert "permissions:\n  contents: read\n  actions: write" in text
-    assert "tools/pypi_pending_trusted_publisher.py" in text
-    assert "PYPI_RELEASE_PRUNE_USERNAME: ${{ secrets.PYPI_RELEASE_PRUNE_USERNAME }}" in text
-    assert "PYPI_RELEASE_PRUNE_PASSWORD: ${{ secrets.PYPI_RELEASE_PRUNE_PASSWORD }}" in text
-    assert "PYPI_RELEASE_PRUNE_TOTP_SECRET: ${{ secrets.PYPI_RELEASE_PRUNE_TOTP_SECRET }}" in text
-    assert "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in text
-    assert "PYPI_CONFIRM_READER_TOKEN: ${{ secrets.PYPI_CONFIRM_READER_TOKEN }}" in text
-    assert "Validate pending publisher inputs" in text
-    assert "PROJECT_NAME: ${{ inputs.project_name }}" in text
-    assert "PYPI_ENVIRONMENT: ${{ inputs.pypi_environment }}" in text
-    assert '--project-name "$PROJECT_NAME"' in text
-    assert '--owner "$PUBLISHER_OWNER"' in text
-    assert '--repository "$PUBLISHER_REPOSITORY"' in text
-    assert '--workflow-filename "$PUBLISHER_WORKFLOW"' in text
-    assert '--environment "$PYPI_ENVIRONMENT"' in text
-    assert "--github-confirm-login-variable \"PYPI_CONFIRM_LOGIN_URL\"" in text
-    assert "--github-token \"${PYPI_CONFIRM_READER_TOKEN:-$GITHUB_TOKEN}\"" in text
-    assert "--github-confirm-login-cleanup-token \"$GITHUB_TOKEN\"" in text
-    assert "--delete-github-confirm-login-variable-after-use" in text
+    command, = plan(PENDING, ["--project-name", "agilab", "--environment", "pypi-agilab"])
+    assert "--dry-run" in command
+    assert "--github-token" not in command and "--password" not in command

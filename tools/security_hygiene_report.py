@@ -607,64 +607,40 @@ def _shell_execution_boundary_check(repo_root: Path, security_text: str) -> dict
     )
 
 
-def _pypi_trusted_publishing_check(repo_root: Path) -> dict[str, Any]:
-    workflow = repo_root / ".github" / "workflows" / "pypi-publish.yaml"
-    text = _read_text(workflow)
+def _local_distribution_check(repo_root: Path) -> dict[str, Any]:
+    builder = "tools/release/local_packages.py"
+    source = _read_text(repo_root / builder)
     passed = (
-        "id-token: write" in text
-        and "build-library-packages:" in text
-        and "build-agilab:" in text
-        and "Download immutable ${{ matrix.package }} distribution artifact" in text
-        and "Download immutable agilab distribution artifact" in text
-        and "uses: pypa/gh-action-pypi-publish@" in text
-        and "PYPI_API_TOKEN" not in text
-        and "PYPI_SECRET" not in text
-        and "PYPI_TOKEN" not in text
-        and "password:" not in text
+        all(name in source for name in ("release_plan(", "build_manifest(", "write_manifests("))
+        and re.search(r'"twine",\s*"check",\s*"--strict"', source) is not None
+        and not any(token in source for token in ("upload(", '"upload"', '"publish"', "TWINE_PASSWORD"))
+        and not (repo_root / ".github/workflows/pypi-publish.yaml").exists()
     )
     return _check_result(
-        "pypi_trusted_publishing_only",
-        "PyPI publishing requires OIDC Trusted Publishing",
+        "local_distribution_checks",
+        "Package preparation is local and upload-free",
         passed,
-        "The PyPI workflow builds without credentials and publishes immutable artifacts with OIDC",
-        evidence=[".github/workflows/pypi-publish.yaml"],
+        "Check the local package builder, strict metadata checks and distribution hashes",
+        evidence=[builder],
     )
 
 
 def _coverage_upload_gate_check(repo_root: Path) -> dict[str, Any]:
-    workflow = repo_root / ".github" / "workflows" / "coverage.yml"
-    text = _read_text(workflow)
-    upload_steps = [
-        "Upload agi-env coverage to Codecov",
-        "Upload agi-node coverage to Codecov",
-        "Upload agi-cluster coverage to Codecov",
-        "Upload agi-gui coverage to Codecov",
-        "Upload agi-web coverage to Codecov",
-        "Upload repo-wide agilab coverage to Codecov",
+    runner = "tools/workflow_parity.py"
+    source = _read_text(repo_root / runner)
+    forbidden = [
+        str(path.relative_to(repo_root))
+        for path in (repo_root / ".github/workflows").glob("*.y*ml")
+        if path.stem == "coverage" or "codecov/" in _read_text(path).lower()
     ]
-    failing_steps: list[str] = []
-    for step_name in upload_steps:
-        marker = f"      - name: {step_name}"
-        start = text.find(marker)
-        if start == -1:
-            failing_steps.append(step_name)
-            continue
-        next_step = text.find("\n      - name:", start + len(marker))
-        block = text[start : next_step if next_step != -1 else len(text)]
-        if (
-            "uses: codecov/codecov-action@" not in block
-            or "continue-on-error: true" in block
-            or "fail_ci_if_error: true" not in block
-        ):
-            failing_steps.append(step_name)
-
+    passed = "badge drift guard" in source and "coverage" in source and not forbidden
     return _check_result(
-        "codecov_uploads_are_blocking_gates",
-        "Coverage uploads are blocking CI gates",
-        not failing_steps,
-        "Codecov upload failures fail the coverage workflow instead of being treated as advisory",
-        evidence=[".github/workflows/coverage.yml"],
-        details={"checked_steps": upload_steps, "failing_steps": failing_steps},
+        "local_coverage_only",
+        "Coverage is verified locally",
+        passed,
+        "Check local badge verification and the absence of hosted coverage uploads",
+        evidence=[runner],
+        details={"unexpected_workflows": forbidden},
     )
 
 
@@ -1282,7 +1258,7 @@ def build_report(
         ),
         _service_queue_payload_check(repo_root),
         _shell_execution_boundary_check(repo_root, security_text),
-        _pypi_trusted_publishing_check(repo_root),
+        _local_distribution_check(repo_root),
         _coverage_upload_gate_check(repo_root),
         _local_secret_storage_policy_check(repo_root, security_text),
         _tracked_source_secret_pattern_check(repo_root),

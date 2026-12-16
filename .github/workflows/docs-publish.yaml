@@ -1,99 +1,77 @@
-# Manual Pages publication. No trusted local artifact channel exists yet;
-# this publisher deliberately rebuilds this checkout in an isolated hosted job.
 name: docs-publish
 
 on:
   workflow_dispatch:
+    inputs:
+      asset_id:
+        description: Numeric release asset ID of the locally built agilab-pages.zip
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 printed by the local Pages build
+        required: true
+        type: string
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
-  actions: read
   contents: read
-  pages: write
-  id-token: write
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: false
 
 jobs:
   deploy:
+    if: github.repository == 'ThalesGroup/agilab' && github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Setup Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.13"
-      - name: Setup uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-          prune-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            pyproject.toml
-      - name: Verify checked-in docs mirror integrity
+      - name: Fetch and verify the approved site for this commit
         env:
           GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          SHA256: ${{ inputs.sha256 }}
         run: |
           set -euo pipefail
-          uv --preview-features extra-build-dependencies run python tools/sync_docs_source.py --verify-stamp --skip-missing-source --quiet
-          uv --preview-features extra-build-dependencies run python tools/release_proof_report.py --check --check-github-runs --compact
-      - name: Configure Ubuntu APT sources
-        uses: ./.github/actions/configure-ubuntu-apt
-
-      - name: Install Graphviz
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y graphviz
-      - name: Build docs/html artifact from in-repo Sphinx source
-        run: |
-          set -euo pipefail
-          uv run \
-            --with-requirements docs/sphinx-build-requirements.txt \
-            python -m sphinx -b html docs/source docs/html
-          test -f docs/html/index.html
-      - name: Setup Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-      - name: Prepare docs/html for Pages
-        run: |
-          set -euo pipefail
-          if [ ! -d docs/html ] || [ -z "$(ls -A docs/html 2>/dev/null)" ]; then
-            echo "[docs] docs/html missing or empty; aborting publish to avoid stale content" >&2
-            exit 1
+          if ! [[ "$ASSET_ID" =~ ^[1-9][0-9]*$ && "$SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Invalid release asset ID or SHA-256" >&2
+            exit 2
           fi
-          # Ensure an index.html exists to keep Pages happy
-          if [ ! -f docs/html/index.html ]; then
-            # Try to pick a reasonable default if one exists
-            idx=$(ls docs/html/*index*.html 2>/dev/null | head -n1 || true)
-            if [ -n "$idx" ]; then
-              cp "$idx" docs/html/index.html
-            else
-              # Create a simple listing index if nothing obvious exists
-              {
-                echo '<html><body><h1>AGILab Documentation</h1><ul>'
-                for f in docs/html/*.html; do bn=$(basename "$f"); echo "<li><a href=\"$bn\">$bn</a></li>"; done
-                echo '</ul></body></html>'
-              } > docs/html/index.html
-            fi
-          fi
+          gh api -H 'Accept: application/octet-stream' \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > agilab-pages.zip
+          echo "$SHA256  agilab-pages.zip" | sha256sum --check
+          python3 -I - <<'PY'
+          import os, pathlib, stat, zipfile
+          with zipfile.ZipFile("agilab-pages.zip") as archive:
+              if archive.comment != os.environ["GITHUB_SHA"].encode("ascii"):
+                  raise SystemExit("Pages archive does not match the selected main commit")
+              names = set()
+              size = 0
+              for item in archive.infolist():
+                  name = item.filename
+                  path = pathlib.PurePosixPath(name)
+                  size += item.file_size
+                  if (not path.parts or path.is_absolute() or str(path) != name or "\\" in name
+                          or any(p.startswith(".") for p in path.parts) or name in names
+                          or not stat.S_ISREG(item.external_attr >> 16) or size > 1_000_000_000):
+                      raise SystemExit("Invalid Pages archive member")
+                  names.add(name)
+              if "index.html" not in names or not archive.getinfo("index.html").file_size:
+                  raise SystemExit("Missing Pages index")
+              archive.extractall("site")
+          PY
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
-          path: 'docs/html'
+          path: site
+          retention-days: 1
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

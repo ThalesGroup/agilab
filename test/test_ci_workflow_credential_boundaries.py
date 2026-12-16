@@ -5,9 +5,8 @@ from pathlib import Path
 
 import yaml
 
-WORKFLOW_ROOT = Path(".github/workflows")
+WORKFLOW_ROOT = Path("test/fixtures/retired-publisher")
 LOCKED_TOOLS_INSTALLER = Path("tools/setup_locked_python_tools.py")
-LOCK_INTEGRITY_WORKFLOW = WORKFLOW_ROOT / "ci-tool-lock-integrity.yml"
 REQUIREMENTS_ROOT = Path(".github/requirements")
 SETUP_UV_SHA = "36300bab3f61b84e19f32b6bd26b7897f3c7e951"
 
@@ -23,26 +22,9 @@ LOCKED_TOOL_JOBS = {
         "pypi-publish.yaml",
         "publish-release-proof",
     ): ".github/requirements/ci-hf-release.txt",
-    (
-        "pypi-pending-trusted-publisher.yaml",
-        "register",
-    ): ".github/requirements/ci-pypi-web.txt",
-    (
-        "pypi-release-retention.yaml",
-        "cleanup-plan",
-    ): ".github/requirements/ci-pypi-web.txt",
-    (
-        "test-pypi-publish.yaml",
-        "build-testpypi",
-    ): ".github/requirements/ci-publish.txt",
 }
 
-CREDENTIAL_HARDENED_WORKFLOWS = (
-    "pypi-pending-trusted-publisher.yaml",
-    "pypi-publish.yaml",
-    "pypi-release-retention.yaml",
-    "test-pypi-publish.yaml",
-)
+CREDENTIAL_HARDENED_WORKFLOWS = ("pypi-publish.yaml",)
 
 EXPECTED_DIRECT_PINS = {
     "ci-free-threaded-coverage.in": ["coverage==7.16.1"],
@@ -66,7 +48,7 @@ EXPECTED_DIRECT_PINS = {
 
 
 def _workflow_paths() -> list[Path]:
-    return sorted({*WORKFLOW_ROOT.glob("*.yml"), *WORKFLOW_ROOT.glob("*.yaml")})
+    return [*WORKFLOW_ROOT.glob("*.yaml"), *Path(".github/workflows").glob("*.y*ml")]
 
 
 def _load_yaml(path: Path) -> dict:
@@ -138,58 +120,6 @@ def test_dispatch_inputs_are_not_interpolated_in_credentialed_run_scripts() -> N
                     )
 
 
-def test_privileged_dispatch_runner_inputs_are_type_restricted() -> None:
-    workflow_path = WORKFLOW_ROOT / "pypi-pending-trusted-publisher.yaml"
-    workflow = _load_yaml(workflow_path)
-    trigger = workflow.get("on") or workflow.get(True)
-    runner = trigger["workflow_dispatch"]["inputs"]["runner"]
-    assert runner["type"] == "choice", workflow_path
-    assert set(runner["options"]) == {"ubuntu-latest", "self-hosted"}, workflow_path
-
-
-def test_privileged_dispatch_values_are_validated_before_secret_steps() -> None:
-    pending = _load_yaml(WORKFLOW_ROOT / "pypi-pending-trusted-publisher.yaml")
-    pending_steps = pending["jobs"]["register"]["steps"]
-    pending_validation = next(
-        step
-        for step in pending_steps
-        if step["name"] == "Validate pending publisher inputs"
-    )
-    pending_secret = next(
-        step
-        for step in pending_steps
-        if step["name"] == "Register pending trusted publisher"
-    )
-    assert pending_steps.index(pending_validation) < pending_steps.index(pending_secret)
-    assert "re.fullmatch" in pending_validation["run"]
-    assert '--project-name "$PROJECT_NAME"' in pending_secret["run"]
-    assert '--workflow-filename "$PUBLISHER_WORKFLOW"' in pending_secret["run"]
-    assert '--environment "$PYPI_ENVIRONMENT"' in pending_secret["run"]
-
-def test_cleanup_plan_dispatch_has_no_credentials_or_destructive_authority() -> None:
-    workflow = _load_yaml(WORKFLOW_ROOT / "pypi-release-retention.yaml")
-    trigger = workflow.get("on") or workflow.get(True)
-    inputs = trigger["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"delete_releases"}
-    assert inputs["delete_releases"]["type"] == "string"
-    assert inputs["delete_releases"]["required"] is True
-    assert workflow["permissions"] == {"contents": "read"}
-    serialized = json.dumps(workflow)
-    assert "secrets." not in serialized
-    assert "github.token" not in serialized
-    assert "id-token" not in serialized
-    assert set(workflow["jobs"]) == {"cleanup-plan"}
-
-    job = workflow["jobs"]["cleanup-plan"]
-    assert job["runs-on"] == "ubuntu-latest"
-    assert "environment" not in job
-    assert job.get("permissions", workflow["permissions"]) == {"contents": "read"}
-    run_text = "\n".join(str(step.get("run", "")) for step in job["steps"])
-    assert 'args = ["--repo-root", ".", "--dry-run", "--json"]' in run_text
-    assert "--confirm-delete" not in run_text
-    assert "--do-it" not in run_text
-
-
 def test_release_workflow_defaults_to_read_only_and_limits_oidc_jobs() -> None:
     workflow = _load_yaml(WORKFLOW_ROOT / "pypi-publish.yaml")
 
@@ -223,14 +153,9 @@ def test_release_checkouts_do_not_persist_implicit_github_credentials() -> None:
             for step in checkouts
         ), workflow_path
 
-    test_pypi = _load_yaml(WORKFLOW_ROOT / "test-pypi-publish.yaml")
-    assert test_pypi["jobs"]["build-testpypi"]["permissions"] == {"contents": "read"}
-    assert test_pypi["jobs"]["publish-testpypi"]["permissions"] == {"contents": "read"}
-
 
 def test_distribution_publish_jobs_do_not_execute_checkout_or_local_code() -> None:
     release = _load_yaml(WORKFLOW_ROOT / "pypi-publish.yaml")
-    test_pypi = _load_yaml(WORKFLOW_ROOT / "test-pypi-publish.yaml")
     allowed_release_actions = {
         "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
         "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086",
@@ -271,21 +196,6 @@ def test_distribution_publish_jobs_do_not_execute_checkout_or_local_code() -> No
         "build-agilab",
     }
 
-    test_job = test_pypi["jobs"]["publish-testpypi"]
-    assert all("run" not in step for step in test_job["steps"])
-    assert [step["uses"] for step in test_job["steps"]] == [
-        "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
-        "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086",
-    ]
-    assert "environment" not in test_job
-    publish_step = test_job["steps"][-1]
-    assert publish_step["with"]["password"] == (
-        "${{ secrets.TEST_PYPI_API_TOKEN || secrets.TEST_PYPI_SECRET }}"
-    )
-    assert publish_step["with"]["attestations"] is False
-    assert publish_step["with"]["print-hash"] is True
-    assert "TWINE_PASSWORD" not in json.dumps(test_pypi["jobs"], sort_keys=True)
-
 
 def test_hf_secret_and_github_release_write_credentials_are_compartmentalized() -> None:
     release = _load_yaml(WORKFLOW_ROOT / "pypi-publish.yaml")
@@ -318,7 +228,6 @@ def test_hf_secret_and_github_release_write_credentials_are_compartmentalized() 
 
 def test_unprivileged_build_jobs_own_checkout_build_and_artifact_upload() -> None:
     release = _load_yaml(WORKFLOW_ROOT / "pypi-publish.yaml")
-    test_pypi = _load_yaml(WORKFLOW_ROOT / "test-pypi-publish.yaml")
 
     for job_name in ("build-library-packages", "build-agilab"):
         job = release["jobs"][job_name]
@@ -337,20 +246,6 @@ def test_unprivileged_build_jobs_own_checkout_build_and_artifact_upload() -> Non
         ]
         assert uploads
         assert all(step["with"]["overwrite"] is False for step in uploads)
-
-    build_testpypi = test_pypi["jobs"]["build-testpypi"]
-    serialized = json.dumps(build_testpypi, sort_keys=True)
-    assert "environment" not in build_testpypi
-    assert "secrets." not in serialized
-    assert "id-token" not in serialized
-    assert "--build-only" in serialized
-    assert "actions/upload-artifact@" in serialized
-    testpypi_upload = next(
-        step
-        for step in build_testpypi["steps"]
-        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
-    )
-    assert testpypi_upload["with"]["overwrite"] is False
 
 
 def test_credentialed_tool_setup_is_locked_and_precedes_secret_steps() -> None:
@@ -383,46 +278,20 @@ def test_credentialed_tool_setup_is_locked_and_precedes_secret_steps() -> None:
             )
 
 
-def test_local_locked_installer_and_manual_workflow_preserve_unprivileged_smokes() -> None:
+def test_local_locked_installer_preserves_unprivileged_smokes():
+    from tools.local_actions import locked_smokes
+
     assert LOCKED_TOOLS_INSTALLER.is_file()
-    workflow = _load_yaml(LOCK_INTEGRITY_WORKFLOW)
-    trigger = workflow.get("on") or workflow.get(True)
-    serialized = json.dumps(workflow)
-    assert set(trigger) == {"workflow_dispatch"}
-    assert workflow["permissions"] == {"contents": "read"}
-    assert "secrets." not in serialized and "id-token" not in serialized
-    job = workflow["jobs"]["verify-locks"]
-    assert job["runs-on"] == "ubuntu-latest"
-    assert job["permissions"] == {"contents": "read"}
-    steps = job["steps"]
-    setup_requirements = [
-        requirements for step in steps
-        if (requirements := _locked_setup_requirements(step)) is not None
-    ]
-    expected_requirements = {
-        path.as_posix() for path in REQUIREMENTS_ROOT.glob("ci-*.txt")
+    commands = locked_smokes()
+    assert {cmd[cmd.index("--requirements") + 1] for cmd in commands} == {
+        p.as_posix() for p in REQUIREMENTS_ROOT.glob("ci-*.txt") if p.stem != "ci-lock-audit"
     }
-    assert setup_requirements[0] == ".github/requirements/ci-lock-audit.txt"
-    assert len(setup_requirements) == len(set(setup_requirements))
-    assert set(setup_requirements) == expected_requirements
-    for index, step in enumerate(steps):
-        if _locked_setup_requirements(step):
-            pinned_uv = steps[index - 1]
-            assert pinned_uv["uses"] == f"astral-sh/setup-uv@{SETUP_UV_SHA}"
-            assert pinned_uv["with"] == {"version": "0.10.7", "prune-cache": True}
-    run_text = "\n".join(str(step.get("run", "")) for step in steps)
-    assert "python tools/ci_tool_lock_integrity.py" in run_text
-    assert "--requirements-dir .github/requirements" in run_text
-    import_smokes = [
-        step for step in steps if step.get("name", "").startswith("Import-smoke")
-    ]
-    assert import_smokes
-    assert all(step["env"]["PIP_NO_INDEX"] == "1" for step in import_smokes)
-    for module in (
-        "pypi_publish", "pypi_pending_trusted_publisher",
-        "pypi_release_retention", "hf_space_release_sync",
-    ):
-        assert f"import tools.{module}" in run_text
+    for cmd in commands:
+        assert "uv==0.10.7" in cmd and "--run" in cmd
+        assert "PIP_NO_INDEX" in cmd[-1]
+    for module in ("pypi_publish", "pypi_pending_trusted_publisher",
+                   "pypi_release_retention", "hf_space_release_sync"):
+        assert any(f"tools.{module}" in cmd[-1] for cmd in commands)
 
 
 def test_ci_tool_requirements_pin_and_hash_every_dependency() -> None:

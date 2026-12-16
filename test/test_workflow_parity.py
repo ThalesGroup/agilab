@@ -14,7 +14,7 @@ import pytest
 
 
 MODULE_PATH = Path("tools/workflow_parity.py").resolve()
-WORKFLOW_PATH = Path(".github/workflows/coverage.yml")
+
 SHARD_PLAN_PATH = Path("tools/coverage_shard_plan.py").resolve()
 UI_ROBOT_MATRIX_PLAN_PATH = Path("tools/testing/ui_robot_matrix_plan.py").resolve()
 
@@ -137,7 +137,7 @@ def test_agi_gui_workflow_parity_matches_coverage_workflow_targets() -> None:
         missing = sorted(set(expected[chunk]) - set(actual[chunk]))
         extra = sorted(set(actual[chunk]) - set(expected[chunk]))
         assert not missing and not extra, (
-            f"workflow_parity agi-gui chunk {chunk!r} drifted from coverage.yml; "
+            f"workflow_parity agi-gui chunk {chunk!r} drifted from the coverage shard plan; "
             f"missing={missing}, extra={extra}"
         )
 
@@ -875,9 +875,7 @@ def _complete_specialized_test_manifests(test_results: Path) -> None:
 
 def test_agi_gui_profile_covers_actual_workflow_matrix_and_specialized_lanes() -> None:
     module = _load_module()
-    workflow = WORKFLOW_PATH.read_text()
-    gui_job = workflow.split("  agi-gui:\n", 1)[1].split("    steps:\n", 1)[0]
-    matrix_chunks = re.findall(r"^          - ([a-z-]+)$", gui_job, re.MULTILINE)
+    matrix_chunks = [*_coverage_workflow_agi_gui_targets(), "general", "demos", "builtin"]
     planned_chunks = [
         match.group(1)
         for command in module._agi_gui_profile()
@@ -939,7 +937,6 @@ def test_agi_gui_profile_covers_actual_workflow_matrix_and_specialized_lanes() -
         "coverage==7.16.1",
     ):
         assert _has_with_dependency(telemetry, pin)
-        assert pin in workflow
     assert "--noconftest" in telemetry
     assert "--junitxml=test-results/junit-agi-gui-demos-telemetry.xml" in telemetry
     for label in ("general", "demos", "builtin"):

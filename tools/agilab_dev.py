@@ -273,6 +273,10 @@ def _pop_global_option(args: list[str], option: str) -> str:
 
 def _is_signal_line(line: str) -> bool:
     lower = line.lower()
+    if line.startswith(("Prepared ", "Built and checked ")) and line.endswith(
+        ". Nothing was uploaded."
+    ):
+        return True
     if any(word in lower for word in SIGNAL_WORDS):
         return True
     stripped = line.lstrip()
@@ -518,6 +522,9 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
             forwarded = ["--preflight"]
         return [_uv_python("tools/audit_quality_evaluator.py", *forwarded)]
 
+    if command == "actions":
+        return [[*UV_RUN, "--group", "dev", "python", "-m", "tools.local_actions", *args]]
+
     if command in {"ci", "local-ci", "local"}:
         # --no-sync belongs to this driver only. Nested isolated qualifiers
         # retain their own dependency-resolution contract.
@@ -592,12 +599,11 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
             _split_release_args(args)
         )
         return [
+            _uv_python("tools/release/github_platform_policy.py", "--check-workflow-cost"),
             _uv_python("tools/agilab_audit.py", "--strict"),
             _uv_python("tools/impact_validate.py", *impact_args),
             _uv_python(
                 "tools/release_plan.py",
-                "--check-workflow",
-                ".github/workflows/pypi-publish.yaml",
                 *release_plan_args,
             ),
             _uv_python(
@@ -609,8 +615,6 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
             _uv_python("tools/pypi_project_preflight.py", *preflight_args),
             _uv_python(
                 "tools/pypi_trusted_publisher_contract.py",
-                "--check-workflow",
-                ".github/workflows/pypi-publish.yaml",
             ),
             _uv_python("tools/release/dependency_review.py"),
             _uv_dev("ruff", "--version"),
@@ -625,6 +629,10 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
                 "--profile",
                 "shared-core-typing",
                 "--profile",
+                "ui-frontend-smoke",
+                "--profile",
+                "release-proof",
+                "--profile",
                 "docs",
             ),
             _uv_python(
@@ -635,7 +643,7 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
         ]
 
     if command in {"publish-testpypi", "test-pypi-publish"}:
-        if "--repo" in args:
+        if any(arg == "--repo" or arg.startswith("--repo=") for arg in args):
             raise SystemExit(
                 "publish-testpypi always targets testpypi; run tools/pypi_publish.py "
                 "directly to publish to another repository"
@@ -650,6 +658,7 @@ def planned_commands(argv: Sequence[str]) -> list[list[str]]:
                 "--verbose",
                 "--git-reset-on-failure",
                 "--no-pypirc-check",
+                "--build-only",
                 *args,
             )
         ]
@@ -741,6 +750,7 @@ def _usage() -> str:
   ./dev [--print-only] [--raw-output|--compact-output] [--summary-lines N] audit [agilab_audit args]
   ./dev [--print-only] [--raw-output|--compact-output] [--summary-lines N] audit-quality [audit_quality_evaluator args|audit.md]
   ./dev [--print-only] [--raw-output|--compact-output] [--summary-lines N] audit-preflight
+  ./dev actions [name] [options]   List local jobs or run one. Package jobs build and verify only.
   ./dev [--print-only] ci [--no-sync] [workflow args]
   ./dev [--print-only] [--raw-output|--compact-output] [--summary-lines N] flow|profile <profile> [profile...] [workflow args]
   ./dev [--print-only] [--raw-output|--compact-output] [--summary-lines N] ui-flow [workflow-parity changed-file args]
@@ -785,7 +795,7 @@ High-frequency mappings:
   typing    -> Run the forward shared-core ty typing profile. Mypy remains the curated temporary release guard under shared-core-typing.
   release-tag -> Validate portable coverage with --check-only or sign a local <tag>. Recheck existing results with --receipt PATH.
   release   -> Run local release guards: AGILAB audit/review, impact, generated PyPI plan, release cadence, PyPI project preflight, trusted publisher contract, Ruff availability, built-in app tests, docs, dependency policy, typing, and badge freshness. Pass --release-mode hotfix and --impact-base-ref <tag> for same-day hotfixes.
-  publish-testpypi -> Run the local TestPyPI rehearsal path with the same publisher used by the workflow, defaulting to --dist both, --verbose, --git-reset-on-failure, and --no-pypirc-check. The repo is pinned to testpypi; --repo is rejected.
+  publish-testpypi -> Rehearse a unified TestPyPI version locally with --build-only. No uploads.
   badge     -> Run the explicit release/pre-release coverage badge freshness guard.
   docs      -> Refresh and verify this checkout's public documentation integrity stamp.
   clean     -> Dry-run cleanup of ignored local build/lib duplicate-source trees; pass --apply to remove them.
@@ -824,6 +834,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(_usage())
         return 0
 
+    # A successful help screen contains no log signals for the compact renderer.
+    if args[0] == "actions" and (len(args) == 1 or {"-h", "--help"}.intersection(args)):
+        raw_output = True
     commands = planned_commands(args)
     aggregate_returncode = 0
     keep_going = args[0] == "test" and len(commands) > 1

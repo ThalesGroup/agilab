@@ -401,7 +401,7 @@ tools/pypi_release_retention.py
 
 def test_release_plan_job_gate_validation_flags_semantic_violations(tmp_path: Path) -> None:
     module = _load_module()
-    live = (REPO_ROOT / ".github/workflows/pypi-publish.yaml").read_text(encoding="utf-8")
+    live = (REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml").read_text(encoding="utf-8")
     workflow = tmp_path / "pypi-publish.yaml"
 
     workflow.write_text(
@@ -433,7 +433,7 @@ def test_release_plan_job_gate_validation_flags_semantic_violations(tmp_path: Pa
     )
 
     assert module.validate_workflow_job_gates(
-        REPO_ROOT / ".github/workflows/pypi-publish.yaml"
+        REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml"
     ) == []
 
 
@@ -451,7 +451,7 @@ def test_release_plan_job_gate_validation_rejects_always_for_credentialed_publis
     tmp_path: Path, job_name: str
 ) -> None:
     module = _load_module()
-    live_path = REPO_ROOT / ".github/workflows/pypi-publish.yaml"
+    live_path = REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml"
     document = yaml.safe_load(live_path.read_text(encoding="utf-8"))
     condition = document["jobs"][job_name]["if"]
     assert "!cancelled()" in condition
@@ -472,7 +472,7 @@ def test_release_plan_job_gate_validation_rejects_always_for_credentialed_publis
 def test_release_plan_current_workflow_consumes_generated_matrix() -> None:
     module = _load_module()
     missing = module.validate_workflow_contract(
-        REPO_ROOT / ".github/workflows/pypi-publish.yaml"
+        REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml"
     )
 
     assert missing == []
@@ -497,7 +497,7 @@ def test_release_plan_workflow_contract_requires_locked_toolchains(
     expected_message: str,
 ) -> None:
     module = _load_module()
-    live = (REPO_ROOT / ".github/workflows/pypi-publish.yaml").read_text(
+    live = (REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml").read_text(
         encoding="utf-8"
     )
     workflow = tmp_path / "pypi-publish.yaml"
@@ -515,7 +515,7 @@ def test_release_plan_workflow_contract_requires_locked_toolchains(
 
 def test_release_plan_requires_local_locked_installer(tmp_path: Path) -> None:
     module = _load_module()
-    text = (REPO_ROOT / ".github/workflows/pypi-publish.yaml").read_text()
+    text = (REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml").read_text()
     workflow = tmp_path / "pypi-publish.yaml"
     workflow.write_text(text.replace(
         "python tools/setup_locked_python_tools.py", "python tools/unlocked_tools.py",

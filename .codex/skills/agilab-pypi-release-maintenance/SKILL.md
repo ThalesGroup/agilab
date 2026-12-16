@@ -14,9 +14,9 @@ Use the current procedure in `docs/pypi-cleanup-maintainer-guide.md` and inspect
 and local deletion of an explicitly approved release.
 
 Publication never runs cleanup. Release publication belongs to
-`agilab-release-verification`. The manual `pypi-release-retention` GitHub
-workflow only creates a read-only plan from an explicit target list; it does
-not receive PyPI credentials or delete releases. Additional visible historical
+`agilab-release-verification`. The local `./dev actions pypi-release-retention`
+command creates a read-only plan from explicit `--delete-release NAME==VERSION`
+arguments. It cannot confirm deletion. Additional visible historical
 versions do not establish a cleanup failure or authorize deleting them.
 
 ## Review the exact selection

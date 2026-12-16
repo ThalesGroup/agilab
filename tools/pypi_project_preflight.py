@@ -150,10 +150,9 @@ def selected_pypi_projects(
 
 def pending_publisher_command(project: PlannedPyPIProject) -> str:
     return (
-        "gh workflow run pypi-pending-trusted-publisher.yaml "
-        "-R ThalesGroup/agilab --ref main "
-        f"-f project_name={project.pypi_project} "
-        f"-f pypi_environment={project.pypi_environment}"
+        "./dev actions pypi-pending-trusted-publisher "
+        f"--project-name {project.pypi_project} "
+        f"--environment {project.pypi_environment}"
     )
 
 

@@ -37,7 +37,7 @@ SDK_FILES = {
     "agi_web.testing": "src/agilab/lib/agi-web/src/agi_web/testing.py",
 }
 HELPER_PATH = "tools/testing/agilab_polars_2_runtime_qualification.py"
-WORKFLOW_PATH = ".github/workflows/agilab-polars-2-runtime-qualification.yml"
+RUNNER_PATH = "tools/local_actions.py"
 MANIFEST_PATHS = tuple(
     f"src/agilab/core/{name}/pyproject.toml"
     for name in ("agi-env", "agi-node", "agi-cluster", "agi-core")
@@ -48,7 +48,7 @@ SOURCE_PATHS = (
     + MANIFEST_PATHS
     + (
         HELPER_PATH,
-        WORKFLOW_PATH,
+        RUNNER_PATH,
         "tools/workflow_parity.py",
         "tools/testing/pytest_entrypoint.py",
     )

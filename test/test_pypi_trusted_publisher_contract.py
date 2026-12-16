@@ -10,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = REPO_ROOT / "tools" / "pypi_trusted_publisher_contract.py"
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
-from package_split_contract import PACKAGE_CONTRACTS, PROMOTED_APP_PROJECT_PACKAGE_NAMES
+from package_split_contract import PACKAGE_CONTRACTS, PROMOTED_APP_PROJECT_PACKAGE_NAMES  # noqa: E402
 
 
 def _load_module():
@@ -76,7 +76,7 @@ def test_json_report_is_machine_readable() -> None:
 def test_workflow_contract_validation_covers_release_publish_matrix() -> None:
     module = _load_module()
     missing = module.validate_workflow_contract(
-        REPO_ROOT / ".github/workflows/pypi-publish.yaml",
+        REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml",
         module.trusted_publisher_claims(),
     )
 

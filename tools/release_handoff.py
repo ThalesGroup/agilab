@@ -13,10 +13,8 @@ from typing import Any, Sequence
 
 try:
     from pypi_project_preflight import build_report
-    from release.release_tag_guard import is_release_version_tag
 except ModuleNotFoundError:  # pragma: no cover - used when imported as tools.*
     from tools.pypi_project_preflight import build_report
-    from tools.release.release_tag_guard import is_release_version_tag
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,23 +43,6 @@ def default_output_path(tag: str) -> Path:
 
 def render_handoff(tag: str, preflight: dict[str, Any]) -> str:
     head = _run_text(["git", "rev-parse", "HEAD"]) or "unknown"
-    guardrails = _run_text(
-        [
-            "gh",
-            "run",
-            "list",
-            "--repo",
-            "ThalesGroup/agilab",
-            "--workflow",
-            "repo-guardrails",
-            "--branch",
-            "main",
-            "--limit",
-            "1",
-            "--json",
-            "databaseId,status,conclusion,headSha,url",
-        ]
-    )
     blockers = preflight["blockers"]
     lines = [
         f"# AGILAB release handoff for {tag}",
@@ -77,23 +58,15 @@ def render_handoff(tag: str, preflight: dict[str, Any]) -> str:
         f"- PyPI projects checked: `{preflight['summary']['checked']}`",
         f"- PyPI blockers: `{preflight['summary']['blockers']}`",
     ]
-    if guardrails:
-        lines.extend(["- Latest main guardrail run JSON:", "", "```json", guardrails, "```"])
     lines.extend(["", "## Pending trusted publishers", ""])
-    first_publish_packages = " ".join(
-        str(blocker["pypi_project"])
-        for blocker in blockers
-        if blocker.get("pypi_project")
-    )
     if not blockers:
         lines.append("No missing PyPI projects were detected.")
     else:
         for blocker in blockers:
-            command = blocker.get("pending_publisher_command") or (
-                "gh workflow run pypi-pending-trusted-publisher.yaml "
-                "-R ThalesGroup/agilab --ref main "
-                f"-f project_name={blocker['pypi_project']} "
-                f"-f pypi_environment={blocker['pypi_environment']}"
+            command = (
+                "./dev actions pypi-pending-trusted-publisher "
+                f"--project-name {shlex.quote(blocker['pypi_project'])} "
+                f"--environment {shlex.quote(blocker['pypi_environment'])}"
             )
             lines.extend(
                 [
@@ -109,58 +82,17 @@ def render_handoff(tag: str, preflight: dict[str, Any]) -> str:
                     "",
                 ]
             )
-    # Branch dispatch would repeat portable suites even for a signed local result.
-    release_ref = "main"
-    if is_release_version_tag(tag):
-        release_ref = tag
-        lines.extend(
-            [
-                "## Local coverage",
-                "",
-                f"For a new tag, run `./dev release-tag {tag}` in the clean release checkout. "
-                "Review and push the signed tag through the protected release process. "
-                "Keep the local receipt private. Never replace an existing tag. "
-                "A tag without a local declaration runs all coverage on GitHub.",
-                "",
-            ]
-        )
-    release_dispatch = [
-        "gh workflow run pypi-publish.yaml \\",
-        "  -R ThalesGroup/agilab \\",
-        f"  --ref {release_ref} \\",
-        f"  -f release_tag={shlex.quote(tag)}",
-    ]
-    if first_publish_packages:
-        release_dispatch[-1] = f"  -f release_tag={shlex.quote(tag)} \\"
-        release_dispatch.append(
-            f"  -f 'first_publish_packages={first_publish_packages}'"
-        )
-    lines.extend(
-        [
-            "## Release dispatch",
-            "",
-            "```bash",
-            *release_dispatch,
-            "```",
-            "",
-            "## Release watch",
-            "",
-            "```bash",
-            "run_id=$(gh run list -R ThalesGroup/agilab \\",
-            "  --workflow pypi-publish.yaml \\",
-            "  --limit 1 \\",
-            "  --json databaseId \\",
-            "  --jq '.[0].databaseId')",
-            "gh run watch -R ThalesGroup/agilab \"$run_id\" --exit-status",
-            "```",
-            "",
-            "## Post-release truth check",
-            "",
-            "```bash",
-            f"uv run python tools/release_status.py --tag {shlex.quote(tag)}",
-            "```",
-        ]
-    )
+    lines.extend([
+        "## Prepare and verify locally",
+        "",
+        "Public uploads are suspended. Registration commands only preview the intended settings.",
+        "",
+        "```bash",
+        "./dev actions coverage",
+        "./dev release",
+        "./dev actions pypi-publish",
+        "```",
+    ])
     return "\n".join(lines) + "\n"
 
 

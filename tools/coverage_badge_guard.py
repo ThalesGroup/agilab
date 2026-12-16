@@ -249,7 +249,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mode.add_argument(
         "--readme-only",
         action="store_true",
-        help="Check the README main/manual workflow badge contract without coverage XML.",
+        help="Check the README measured-scope badge without coverage XML.",
     )
     mode.add_argument(
         "--check-public-workflow",
@@ -607,9 +607,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--workflow-run-id requires --check-public-workflow")
     try:
         if args.readme_only or args.check_public_workflow:
-            source = readme_workflow_badge(REPO_ROOT / "README.md")
-            message = (public_workflow_badge(source, run_id=args.workflow_run_id)
-                       if args.check_public_workflow else "README coverage workflow badge contract passed.")
+            readme = REPO_ROOT / "README.md"
+            if args.check_public_workflow:
+                message = public_workflow_badge(readme_workflow_badge(readme), run_id=args.workflow_run_id)
+            else:
+                try:
+                    html = readme.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise GuardError(f"Cannot read coverage scope from {readme}: {exc}") from exc
+                if 'badges/coverage-agilab.svg" alt="Measured-scope coverage"' not in html:
+                    raise GuardError("README must identify the measured-scope coverage badge.")
+                message = "README measured-scope coverage badge verified."
             print(json.dumps({"success": True, "message": message}) if args.json else message)
             return 0
         success, paths, components, messages = run_guard(args)

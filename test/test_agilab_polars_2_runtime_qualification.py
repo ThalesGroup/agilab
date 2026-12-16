@@ -12,7 +12,6 @@ import sys
 from types import SimpleNamespace
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -280,32 +279,12 @@ def test_helper_writes_evidence_and_preserves_failures(
         qualification.run_qualification(ROOT, output, "a" * 40, "3.13", "Linux")
 
 
-def test_workflow_runs_all_six_cells_without_credentials_or_weak_dependency_resolution():
-    path = ROOT / qualification.WORKFLOW_PATH
-    text = path.read_text(encoding="utf-8")
-    workflow = yaml.safe_load(text)
-    assert workflow["permissions"] == {"contents": "read"}
-    triggers = workflow.get("on", workflow.get(True))
-    assert set(triggers) == {"workflow_dispatch"}
-    job = workflow["jobs"]["polars-2-runtime-qualification"]
-    assert job["strategy"] == {
-        "fail-fast": False,
-        "matrix": {
-            "os": ["ubuntu-latest", "windows-latest"],
-            "python": ["3.12", "3.13", "3.14"],
-        },
-    }
-    checkout = job["steps"][0]
-    assert checkout["with"]["persist-credentials"] is False
-    execution = next(step for step in job["steps"] if "run" in step)
-    assert "--isolated --no-project" in execution["run"]
-    assert "--with polars==2.2.0 --with pydantic==2.14.0" in execution["run"]
-    assert "--with-editable ./src/agilab/lib/agi-web" in execution["run"]
-    assert execution["env"]["QUALIFICATION_SOURCE_SHA"] == "${{ github.sha }}"
-    upload = job["steps"][-1]
-    assert upload["if"] == "always()"
-    assert upload["with"]["if-no-files-found"] == "error"
-    assert "secrets." not in text and "pull_request_target" not in text
+def test_local_matrix_covers_three_interpreters_per_native_host():
+    from tools.local_actions import POLARS, plan
+
+    commands = plan(POLARS, [])
+    assert [cmd[cmd.index("--python")+1] for cmd in commands] == ["3.12", "3.13", "3.14"]
+    assert all("--isolated" in cmd and cmd[-1] == "polars-2-runtime" for cmd in commands)
 
 
 def test_uv_isolated_distribution_outside_interpreter_prefix_is_supported(
@@ -417,16 +396,14 @@ raise SystemExit(helper.run_qualification(
     assert report["test_outcomes"] == {"passed": 2}
 
 
-def test_workflow_passes_matrix_python_to_uv_before_resolution():
-    workflow = yaml.safe_load((ROOT / qualification.WORKFLOW_PATH).read_text())
-    job = workflow["jobs"]["polars-2-runtime-qualification"]
-    execution = next(step for step in job["steps"] if "run" in step)
-    assert execution["env"]["QUALIFICATION_PYTHON"] == "${{ matrix.python }}"
-    assert '--python "$QUALIFICATION_PYTHON"' in execution["run"]
-    assert '--expected-python "$QUALIFICATION_PYTHON"' in execution["run"]
-    assert execution["run"].index('--python "$QUALIFICATION_PYTHON"') < execution[
-        "run"
-    ].index("--with-editable")
+def test_local_qualification_binds_the_selected_python_before_resolution():
+    from argparse import Namespace
+    from tools.workflow_parity import _polars_2_runtime_profile
+
+    command = _polars_2_runtime_profile(Namespace())[0].argv
+    assert command[command.index("--python") + 1] == sys.executable
+    assert "--no-deps" not in command and "polars==2.2.0" in command
+
 
 def test_moved_helper_inventory_binds_local_runner_and_qualification_sources():
     assert qualification.HELPER_PATH == "tools/testing/agilab_polars_2_runtime_qualification.py"

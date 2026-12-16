@@ -48,10 +48,10 @@ def test_pypi_project_preflight_reports_missing_project_with_pending_command() -
 
     assert status.status == "missing-project"
     assert status.pending_publisher_command is not None
-    assert "pypi-pending-trusted-publisher.yaml" in status.pending_publisher_command
-    assert "project_name=agi-page-live-artifacts" in status.pending_publisher_command
+    assert "./dev actions pypi-pending-trusted-publisher" in status.pending_publisher_command
+    assert "--project-name agi-page-live-artifacts" in status.pending_publisher_command
     assert (
-        "pypi_environment=pypi-agi-page-live-artifacts"
+        "--environment pypi-agi-page-live-artifacts"
         in status.pending_publisher_command
     )
 
@@ -116,10 +116,9 @@ def test_release_handoff_dispatch_preserves_local_coverage(monkeypatch, tag, ref
     text = release_handoff.render_handoff(
         tag, {"status": "pass", "summary": {"checked": 1, "blockers": 0}, "blockers": []}
     )
-    dispatch = text.split("## Release dispatch")[1].split("## Release watch")[0]
-    assert f"--ref {ref} " in dispatch
-    assert f"-f release_tag={tag}" in dispatch
-    assert (f"./dev release-tag {tag}" in text) == (ref == tag)
+    assert "./dev actions coverage" in text
+    assert "./dev actions pypi-publish" in text
+    assert "gh workflow" not in text and "gh run watch" not in text
 
 
 def test_release_handoff_dispatch_allowlist_matches_missing_first_publish_projects(
@@ -149,9 +148,9 @@ def test_release_handoff_dispatch_allowlist_matches_missing_first_publish_projec
         },
     )
 
-    assert "pypi-pending-trusted-publisher.yaml -R ThalesGroup/agilab --ref main" in text
-    assert "--ref v2026.05.26 " in text
-    assert "-f 'first_publish_packages=agi-page-live-artifacts'" in text
+    assert "./dev actions pypi-pending-trusted-publisher" in text
+    assert "--project-name agi-page-live-artifacts" in text
+    assert "gh workflow run" not in text
 
 
 def test_pypi_project_preflight_caches_project_version_until_manifest_changes(

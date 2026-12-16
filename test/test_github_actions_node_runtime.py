@@ -99,5 +99,5 @@ def test_setup_uv_preserves_cache_pruning() -> None:
                     f"{automation_file}: setup-uv must set prune-cache: true"
                 )
 
-    assert setup_steps > 0
+    assert setup_steps == 0, "Pages must deploy the local build without installing uv"
     assert failures == []

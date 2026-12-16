@@ -371,106 +371,47 @@ def test_release_publish_alias_routes_to_publish(monkeypatch):
     assert captured == [["v2026.06.05", "--watch"]]
 
 
-def test_publish_dry_run_prints_guarded_workflow_command(monkeypatch, capsys):
+def test_publish_dry_run_only_previews_a_local_build(monkeypatch, capsys):
     monkeypatch.setattr(lab_run, "_publish_repo_root", lambda: ROOT)
-
     rc = lab_run._run_publish(
-        [
-            "2026.06.05",
-            "--dry-run",
-            "--packages",
-            "agilab agi-core",
-            "--mode",
-            "repair",
-            "--include-existing-pypi",
-            "--impact-base-ref",
-            "v2026.06.04",
-        ],
-        runner=lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            AssertionError("dry-run must not dispatch")
-        ),
+        ["2026.06.05", "--dry-run", "--packages", "agilab agi-core",
+         "--impact-base-ref", "v2026.06.04"],
+        runner=lambda *a, **kw: pytest.fail("preview started a process"),
     )
-
-    assert rc == 0
     output = capsys.readouterr().out
-    assert "gh workflow run pypi-publish.yaml" in output
-    assert "--repo ThalesGroup/agilab" in output
-    assert "-f release_tag=v2026.06.05" in output
-    assert "-f release_mode=repair" in output
-    assert "-f 'packages=agilab agi-core'" in output
-    assert "-f include_existing_pypi=true" in output
-    assert "-f impact_base_ref=v2026.06.04" in output
+    assert rc == 0
+    assert "-m tools.local_actions pypi-publish --tag v2026.06.05" in output
+    assert "--packages 'agilab agi-core'" in output
+    assert "--impact-base-ref v2026.06.04" in output
+    assert "gh workflow" not in output
 
 
 def test_publish_explain_does_not_require_release_tag(capsys):
-    rc = lab_run._run_publish(
-        ["--explain"],
-        runner=lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            AssertionError("explain must not dispatch")
-        ),
-    )
-
-    assert rc == 0
-    output = capsys.readouterr().out
-    assert "AGILAB publication is workflow-owned" in output
-    assert "agilab publish v2026.06.05 --dry-run" in output
-    assert "gh workflow run pypi-publish.yaml" in output
+    assert lab_run._run_publish(["--explain"]) == 0
+    assert "No index upload" in capsys.readouterr().out
 
 
-def test_publish_dispatches_guarded_workflow_from_source_root(
-    monkeypatch, tmp_path: Path
-):
-    captured: list[tuple[list[str], Path]] = []
+def test_publish_invokes_only_local_builder(monkeypatch, tmp_path):
+    captured = []
     monkeypatch.setattr(lab_run, "_publish_repo_root", lambda: tmp_path)
 
-    def fake_runner(command: list[str], *, cwd: Path) -> int:
+    def fake_runner(command, *, cwd):
         captured.append((command, cwd))
-        return 0
+        return 7
 
-    rc = lab_run._run_publish(["v2026.06.05", "--roles", "app"], runner=fake_runner)
-
-    assert rc == 0
-    assert captured == [
-        (
-            [
-                "gh",
-                "workflow",
-                "run",
-                "pypi-publish.yaml",
-                "--repo",
-                "ThalesGroup/agilab",
-                "--ref",
-                "main",
-                "-f",
-                "release_tag=v2026.06.05",
-                "-f",
-                "release_mode=stable",
-                "-f",
-                "roles=app",
-            ],
-            tmp_path,
-        )
-    ]
+    assert lab_run._run_publish(["--roles", "app"], runner=fake_runner) == 7
+    assert captured == [(["uv", "--preview-features", "extra-build-dependencies",
+                          "run", "--group", "dev", "python", "-m", "tools.local_actions",
+                          "pypi-publish", "--roles", "app"], tmp_path)]
 
 
 def test_release_plan_dry_run_uses_guarded_local_planner(monkeypatch, capsys):
     monkeypatch.setattr(lab_run, "_publish_repo_root", lambda: ROOT)
-
-    rc = lab_run._run_release_plan(
-        ["--dry-run", "--impact-base-ref", "v2026.06.04"],
-        runner=lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            AssertionError("dry-run must not run release_plan.py")
-        ),
-    )
-
-    assert rc == 0
+    assert lab_run._run_release_plan(["--dry-run", "--impact-base-ref", "v2026.06.04"]) == 0
     output = capsys.readouterr().out
-    assert "uv --preview-features extra-build-dependencies run python" in output
-    assert "tools/release_plan.py" in output
+    assert "tools/release_plan.py" in output and "--repo-root" in output
     assert "--impact-base-ref v2026.06.04" in output
-    assert "--check-workflow" in output
-    assert "pypi-publish.yaml" in output
-    assert "--repo-root" in output
+    assert "--check-workflow" not in output and "pypi-publish.yaml" not in output
 
 
 def test_release_status_accepts_positional_tag(monkeypatch):
@@ -510,7 +451,7 @@ def test_release_watch_dry_run_prints_latest_run_commands(monkeypatch, capsys):
     assert rc == 0
     output = capsys.readouterr().out
     assert "gh run list --repo ThalesGroup/agilab" in output
-    assert "--workflow pypi-publish.yaml" in output
+    assert "--workflow docs-publish.yaml" in output
     assert "gh run watch --repo ThalesGroup/agilab '<run-id>' --exit-status" in output
 
 

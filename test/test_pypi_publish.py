@@ -614,7 +614,7 @@ def test_twine_upload_rejects_real_pypi_uploads(monkeypatch) -> None:
     module = _load_pypi_publish()
     monkeypatch.setenv("AGILAB_ALLOW_LOCAL_PYPI_TWINE", "1")
 
-    with pytest.raises(SystemExit, match="offloaded to the GitHub pypi-publish workflow"):
+    with pytest.raises(SystemExit, match="require a separately approved trusted publisher"):
         module.twine_upload(["dist/agilab-2026.06.13.whl"], "pypi", True, 1)
 
 
@@ -1814,8 +1814,8 @@ def test_changelog_release_entry_moves_unreleased_notes_into_new_release(
     assert "- Hardened the runtime boundary." in release
     assert "- Added replay evidence." in release
     assert release.count("### Changed") == 1
-    assert "workflow_dispatch" in release
-    assert "pushing a tag does not trigger" in release
+    assert "./dev actions pypi-publish" in release
+    assert "Pushing a tag does not trigger" in release
     assert "after pushing the tag" not in release
     assert "Published AGILAB `2026.07.17` to PyPI for `agi-core` and `agilab`." in release
 

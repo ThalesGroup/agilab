@@ -31,11 +31,11 @@ for path in sorted(Path(".github/workflows").glob("*.y*ml")):
         yaml.safe_load(stream)
 print("workflow yaml ok")
 PY
-uv --preview-features extra-build-dependencies run python tools/release_plan.py --check-workflow .github/workflows/pypi-publish.yaml --impact-base-ref <previous-tag>
-uv --preview-features extra-build-dependencies run python tools/release_plan.py --check-workflow .github/workflows/pypi-publish.yaml --impact-base-ref <previous-tag> --skip-existing-pypi
-uv --preview-features extra-build-dependencies run python tools/release_plan.py --check-workflow .github/workflows/pypi-publish.yaml
+uv --preview-features extra-build-dependencies run python tools/release_plan.py --impact-base-ref <previous-tag>
+uv --preview-features extra-build-dependencies run python tools/release_plan.py --impact-base-ref <previous-tag> --skip-existing-pypi
+uv --preview-features extra-build-dependencies run python tools/release_plan.py
 uv --preview-features extra-build-dependencies run python tools/pypi_project_preflight.py
-rg -n "sync-hf-space|publish-release-assets|publish-dataset-release-assets|dataset_release_assets|pypi-release-retention|release-proof|HF_TOKEN|hf_space_release_sync" .github/workflows/pypi-publish.yaml tools README.md docs/source
+uv run python tools/release/github_platform_policy.py --check-workflow-cost
 ```
 
 When answering "what needs to be published?" or "next release scope?", report
@@ -60,24 +60,13 @@ published public package path. In that case, report the private app/project
 package separately and do not dispatch AGILAB PyPI; publish only the relevant
 docs/Pages surface if release-proof docs changed.
 
-State whether Hugging Face sync, release proof refresh, PyPI retention, GitHub
-code release assets, GitHub dataset release assets, and docs updates are
-workflow-owned or manual for the current release scope. For PyPI, inspect
-whether the optimized release plan selected packages or skipped
-already-complete PyPI artifacts. For datasets, inspect whether the workflow
-publishes a separate `datasets-<content-hash>` release or skips it because the
-same dataset payload already exists. If a workflow owns a step, give its
-condition instead of adding a duplicate manual step.
+Verify local distribution manifests independently of public PyPI, GitHub
+Releases, datasets, Hugging Face and Pages. Only Pages has a manual workflow.
+Run `./dev local` and check the nominated tree before pushing.
 
-When any `.github/workflows/*.yml` or `.github/workflows/*.yaml` file was
-edited, validate raw YAML parsing before relying on semantic workflow checks.
-`release_plan.py --check-workflow` verifies AGILAB's release contract, but it is
-not sufficient as a YAML syntax guard; malformed multiline shell arguments can
-still break GitHub Actions before jobs start.
+## Local preflight
 
-## Release Readiness Gate
-
-Run this before tagging or dispatching the release workflow:
+Run these checks before preparing a candidate.
 
 ```bash
 git status --short --branch --untracked-files=no
@@ -85,11 +74,8 @@ git status --short --branch --untracked-files=no
 ./dev release
 ```
 
-`./dev release` must start with the strict AGILAB audit/review gate
-(`./dev audit --strict`) before impact, PyPI, docs, typing, and badge checks.
-The GitHub `pypi-publish` release workflow must mirror that ordering by running
-`tools/agilab_audit.py --strict` as its first validation step after checkout,
-Python, and `uv` setup.
+`./dev release` checks the offline Actions policy and performs the strict
+audit before impact, PyPI, docs, typing, browser and badge checks.
 
 If the checkout is dirty or diverged, do not call it release-ready until the
 dirty paths and ahead/behind state are explained.
@@ -103,7 +89,7 @@ blocker, but it must be named explicitly; expected warnings currently include
 coverage below the maintenance floor or real TODO/FIXME hotspot triage. The
 dashboard still reports the gap to the long-term 99% coverage aspiration.
 If `tools/pypi_project_preflight.py` reports a `missing-project` blocker,
-register the pending trusted publisher before dispatching the release workflow.
+report the missing publisher and keep public uploads suspended.
 An existing PyPI project with a new unpublished version is normal; a missing
 project or newer PyPI version than the committed source is not.
 
@@ -116,19 +102,12 @@ surface in one change: `tools/package_split_contract.py`,
 `src/agilab/lib/agi-apps/pyproject.toml`, `src/agilab/pypi_app_packages.py`,
 `.github/dependabot.yml`, package README/metadata, public docs/license pages,
 and tests. Then prove the rename with an old-name grep, `tools/app_contract_matrix.py
---quiet`, `tools/release_plan.py --check-workflow ... --skip-existing-pypi`,
+--quiet`, `tools/release_plan.py --skip-existing-pypi`,
 `tools/pypi_trusted_publisher_contract.py --package <new-name>`, and a local
 `python -m build <package-dir>` before creating the PyPI pending publisher.
 
-When the selected release includes Hugging Face sync, verify the required
-repository secret exists before dispatching or rerunning publication. Do not
-print secret values:
-
-```bash
-gh secret list -R ThalesGroup/agilab
-```
-
-Hugging Face sync requires `HF_TOKEN`. Cleanup credentials stay on the
+Hugging Face synchronization requires separate authorization and `HF_TOKEN`.
+Cleanup credentials stay on the
 maintainer's machine and are never publication or manual-plan workflow inputs.
 If `HF_TOKEN` is missing but the local Hugging Face CLI is authenticated, set it without echoing the token:
 
@@ -141,8 +120,8 @@ uploaded, not just the source version:
 
 ```bash
 uv lock --check
-uv run python tools/release_plan.py --check-workflow .github/workflows/pypi-publish.yaml --format json --compact
-uv run python tools/release_plan.py --check-workflow .github/workflows/pypi-publish.yaml --format json --compact --skip-existing-pypi
+uv run python tools/release_plan.py --format json --compact
+uv run python tools/release_plan.py --format json --compact --skip-existing-pypi
 rm -rf /tmp/agilab-build-check
 uv run python -m build --wheel --outdir /tmp/agilab-build-check .
 python - <<'PY'
@@ -162,49 +141,21 @@ Do not publish if the top-level wheel metadata still pins internal packages to
 the previous release. A PyPI upload can succeed while fresh installs fail later
 because `Requires-Dist` points at pruned versions.
 
-## Current Workflow Contract
+## Local distribution checks
 
-The public release path is currently GitHub-workflow-owned after the tag or
-workflow dispatch:
+Run `./dev actions pypi-publish` or `./dev actions test-pypi-publish`.
+Both build the selected current versions and check package metadata and
+hashes without uploading files. Repeat `--package NAME` to limit scope.
+Use a clean source checkout and an unused output path. Keep historical
+attestations separate from local hashes. Production uploads require an
+approved trusted publisher. Never substitute a personal token.
 
-- `release-plan`: by default passes `--skip-existing-pypi`, so split packages whose current wheel/sdist already exist on PyPI are omitted from publication, provenance, and release assets. Manual workflow dispatch can set `include_existing_pypi=true` only for deliberate release-asset repair.
-- `publish-library-packages`: publishes selected split packages with PyPI Trusted Publishing.
-- `publish-agilab`: publishes the top-level `agilab` package only when the umbrella package is still selected.
-- `pypi-provenance-evidence`: verifies PyPI attestations only for `provenance_packages` selected by the release plan.
-- `publish-release-assets`: uploads release artifacts and supply-chain evidence to GitHub Releases.
-- `publish-dataset-release-assets`: builds a complete tracked-dataset archive, manifest, and checksums from an LFS-materialized checkout, then creates a separate content-addressed `datasets-<manifest-hash>` GitHub Release only when that dataset payload has not already been published. This job is intentionally independent from PyPI package selection; PyPI packages keep their packaged datasets.
-- `sync-hf-space`: deploys the public Hugging Face Space after release assets only when the umbrella `agilab` release is selected.
-- `sync-hf-space` also runs the hosted smoke check and records the deployed Space commit in release proof; package-only app/page publishes should skip it by release scope.
-
-Publication never runs cleanup. The separate manual `pypi-release-retention`
-workflow creates a read-only plan from reviewed exact `package==version` targets.
-It never receives cleanup credentials or deletes releases. Local deletion needs
-complete verified backups and confirmation; follow
-`docs/pypi-cleanup-maintainer-guide.md` and `agilab-pypi-release-maintenance`.
-
-Confirm this against `.github/workflows/pypi-publish.yaml` before each release
-answer because the workflow can change.
+GitHub Release assets, dataset releases, release proof, Hugging Face sync
+and cleanup are separate operations. Verify each public result independently.
+Run `./dev actions docs-publish` to prepare a public site archive. Follow
+`docs-publish-github-pages` for an explicitly authorized deployment.
 
 ## Post-Release Truth Check
-
-After the release workflow completes, verify each public surface separately.
-Do not infer one surface from another.
-
-### GitHub Actions
-
-```bash
-gh run list --repo ThalesGroup/agilab --workflow pypi-publish.yaml --limit 5
-gh run view <run-id> --repo ThalesGroup/agilab --json status,conclusion,url,jobs
-```
-
-Success requires the relevant publish, provenance, release-assets,
-dataset-release-assets, and `sync-hf-space` jobs to be successful or
-intentionally skipped by release scope. If the optimized release plan reports
-`pypi_publish_selected=false`, the
-publish/provenance/release-assets path is expected to skip. Do not
-report that as a failed release unless the user intended a new public
-publication. The dataset release job has a separate skip condition: unchanged
-dataset content should reuse the existing `datasets-<content-hash>` release.
 
 ### GitHub Release
 
@@ -330,7 +281,7 @@ uv --preview-features extra-build-dependencies run python tools/release_proof_re
 uv --preview-features extra-build-dependencies run python tools/workflow_parity.py --profile docs
 ```
 
-If release proof was updated by the release workflow, verify the pushed docs
+When release proof changes, verify the published docs
 source and the published page:
 
 ```bash
@@ -383,17 +334,10 @@ stamp with `tools/sync_docs_source.py --apply --delete`. Its default source and
 target are the same public tree; it imports no private/external documentation
 and does not attest synchronization with another repository.
 
-The release workflow opens a signed release-evidence PR. Verify its exact-head
-required PR checks, merge it, and then check the Pages run on the merge commit.
-Do not assume a workflow-created proof branch or commit triggered Pages;
-dispatch `docs-publish.yaml` manually only when no matching run exists.
-
-After publishing, grep the public page for the expected version, tag, HF Space
-commit, and the current release workflow run IDs, especially `pypi-publish`. A
-page can contain the right release row while stale CI evidence rows still point
-to the previous release. Treat "new version with old run IDs" as a release-proof
-failure until the public-owned release proof, verified local docs integrity, Pages
-deployment and live HTML agree on their respective ownership contracts.
+Verify the release-evidence PR and required checks on its exact commit.
+After the PR merges, build from that main commit and follow
+`docs-publish-github-pages` only for an explicitly approved publication.
+Verify the actual HTML, version, tag and published service evidence.
 
 ### Hugging Face Space
 
@@ -415,9 +359,7 @@ print(payload.get("runtime", {}).get("stage"))
 PY
 ```
 
-The release workflow should record the Space commit in release proof when
-`sync-hf-space` runs. If it did not, inspect the workflow job before doing any
-manual sync.
+Verify the deployed Space commit against the release proof.
 
 If manual HF recovery is required after package publication, do it from a clean
 public worktree at the intended `origin/main` commit, not from a dirty local
@@ -433,7 +375,9 @@ rg -n "badge|coverage|pypi-version|actions/workflows" README.md badges .github/w
 uv --preview-features extra-build-dependencies run python tools/coverage_badge_guard.py --changed-only --require-fresh-xml
 ```
 
-Coverage badge freshness is separate from the hosted workflow badge. The hosted badge discloses `main` / `workflow_dispatch`; inspect that manual run before attributing its status to current source. Run coverage locally with `./dev flow coverage`; `./dev badge` only checks freshness and `./dev flow badges` only consumes XML. Verified local parity receipts can cover portable checks through `release_proof_report.py --local-validation-receipt`. Incomplete profiles remain missing; local receipts never replace Pages, publication or other-platform evidence.
+Run `./dev actions coverage` for fresh local coverage and `./dev badge`
+for freshness checks. Verify receipts with `tools/release_proof_report.py
+--local-validation-receipt PATH`. Keep service and native evidence distinct.
 
 ## Failure Triage
 
@@ -496,7 +440,7 @@ Coverage badge freshness is separate from the hosted workflow badge. The hosted 
 When answering "all good?", report a compact matrix:
 
 - Local release gate: pass/fail and command.
-- GitHub release workflow: run id, conclusion, and failed/skipped jobs.
+- Local package checks, manifests and any separately authorized publication results.
 - PyPI: observed version from JSON or simple index.
 - GitHub Release: observed tag/assets state.
 - Release proof/docs: local check and published page state.

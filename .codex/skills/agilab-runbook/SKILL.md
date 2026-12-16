@@ -105,7 +105,7 @@ Use this skill when you need repo-specific “how we do things” guidance in `a
 - **Current-code planning guardrail**: before answering "next move", "ready for release",
   "release it", "sync HF", or any operational sequencing question, inspect the current
   repo state and authoritative workflow/tooling files. For release sequencing, check
-  `./dev --print-only release`, `.github/workflows/pypi-publish.yaml`, and
+  `./dev --print-only release`, `tools/release/local_packages.py`, and
   `tools/release_plan.py` before saying whether PyPI, GitHub release assets,
   Hugging Face sync, release proof, or docs updates are separate manual steps.
   If the workflow already performs a step, state its condition instead of adding
@@ -295,7 +295,7 @@ Use this skill when you need repo-specific “how we do things” guidance in `a
   - Publication never runs cleanup. Plan separate local maintenance with
     `tools/pypi_release_retention.py --delete-release 'package==version'` for
     explicitly reviewed targets, complete verified distribution backups, and
-    local confirmation. The manual retention workflow only creates a read-only
+    local confirmation. The local retention preview only creates a read-only
     plan. Follow `docs/pypi-cleanup-maintainer-guide.md`; legacy publisher
     deletion and purge options fail with guidance.
   - PyPI "confirmed device" state is browser/account state, not a CLI or macOS-wide setting.
@@ -312,24 +312,17 @@ host (macOS first), then select `root-tests`, `core-tests`, `guardrails-extended
 profiles explicitly. See `docs/source/agilab-local-validation.rst` for the full
 mapping. Artifact-producing profiles and `--receipt` runs must execute freshly.
 A Mac pass does not qualify Windows junctions, Linux APT, Python 3.14t or service
-permissions. Hosted validation is manual; keep Pages/publication, OIDC,
-attestations and Actions-token signing under their existing explicit gates.
-Never dispatch Actions merely to reproduce a portable failure. Verify local
+permissions. Only Pages deployment remains on GitHub. All tests, builds and
+package checks run locally. Verify local
 receipts with `workflow_parity.py --verify-receipt`; failed, skipped, missing or
 stale profiles are not release evidence.
 
 ## CI and badge checks
 
-- Run portable reproduction and integration locally. Repository Actions stays
-  disabled, and all current/future workflows allow only explicit manual dispatch.
-  `./dev local` and pre-push reject automatic triggers; pre-push checks nominated
-  commit trees. Do not rerun hosted jobs merely because a local check passed.
-- Inspect a historical cancelled run only when it explains an explicitly requested
-  service or native-platform qualification. It is not the current local validation status.
-- The hosted coverage badge is scoped to `main` / `workflow_dispatch`; it does not describe local validation.
-- When checking recent workflow state, prefer the GitHub Actions runs API:
-  - `uv --preview-features extra-build-dependencies run python - <<'PY' ... https://api.github.com/repos/ThalesGroup/agilab/actions/workflows/ci.yml/runs?per_page=10 ... PY`
-- Public job logs may not be directly retrievable without auth. Use the runs/jobs API first to identify the failing step, then reproduce that exact command locally.
+- Run `./dev local` for fast checks and `./dev actions` to list explicit local jobs.
+  The cost guard rejects every workflow except the manual Pages deployment.
+  Use `./dev actions coverage` and its receipt to verify current coverage.
+  Treat historical Actions badges as historical evidence only.
 - For AGILAB specifically, the GitHub README now uses a static, versioned PyPI badge committed under `badges/`:
   - `https://raw.githubusercontent.com/ThalesGroup/agilab/main/badges/pypi-version-agilab.svg`
 - The live PyPI page can still lag until a new package is actually published; do not infer package publication from the GitHub badge alone.
@@ -341,40 +334,15 @@ stale profiles are not release evidence.
   - If PyPI JSON is current but clean installs still resolve an old version, check
     the Simple API and use `uv --refresh-package agilab` or a fresh cache before
     declaring the publish broken.
-- Also verify the GitHub deployment environments, not only the workflow conclusion:
-  - the split-package publisher now publishes runtime components, UI components,
-    page bundles, app-project payloads, the `agi-pages` / `agi-apps` umbrellas,
-    and the top-level `agilab` package. Do not check only `pypi-agi-apps` or
-    `pypi-agi-pages`; a green umbrella publish can still hide a missing payload
-    such as `pypi-agi-app-flight-project`.
-  - the legacy `/deployments/pypi` page can stay red from older releases because
-    the current Trusted Publisher/OIDC claim intentionally no longer uses the
-    generic `pypi` GitHub environment
-  - derive the authoritative package/environment list from the release plan:
-    `uv --preview-features extra-build-dependencies run python tools/release_plan.py --check-workflow .github/workflows/pypi-publish.yaml`
-  - for a focused deployment-status check, query the environment names emitted by
-    the release plan instead of maintaining a separate hard-coded list
-  - before retiring a stale generic `pypi` deployment, confirm it has no rules,
-    secrets, or variables:
-    `gh api repos/ThalesGroup/agilab/environments/pypi`, `gh secret list --repo ThalesGroup/agilab --env pypi`, and `gh variable list --repo ThalesGroup/agilab --env pypi`
-  - if the generic `pypi` environment is only stale legacy status, mark its
-    latest failed deployment `inactive` and point the status at the successful
-    `pypi-publish` run; do not rewrite a genuinely failed deployment as
-    `success`
+- Check every selected split package against its independent public metadata.
+  `./dev actions pypi-publish` builds and verifies local files only. The command
+  does not upload, register publishers or authorize a release.
 - Verify the published wheel from outside the repo checkout so imports cannot resolve to local source:
   - `cd /tmp && uv run --refresh-package agilab --no-project --with agilab==<version> python -c "import importlib.metadata as m; print(m.version('agilab'))"`
   - `cd /tmp && uv --preview-features extra-build-dependencies run --refresh-package agilab --no-project --with 'agilab[examples]==<version>' python -m agilab.lab_run first-proof --json --max-seconds 60`
   - Use `agilab[examples]` for packaged first-proof smoke; the base `agilab`
     wheel is intentionally lean and may not install demo payload dependencies.
-- The public PyPI release workflow includes the `sync-hf-space` job after GitHub
-  release assets. It deploys the Hugging Face Space, runs the hosted smoke test,
-  and records the Space commit in release proof when
-  `needs.release-plan.outputs.umbrella_selected == 'true'`,
-  `needs.release-approval.result == 'success'`, and
-  `needs.publish-release-assets.result == 'success'`. Do not add a separate
-  manual HF sync step to a release plan unless that job failed, was skipped by
-  selected package scope, or the user explicitly asks for an out-of-band Space
-  redeploy.
+- Treat Hugging Face sync and GitHub Release publication as separate authorized operations.
 - If the version changes, update the static badge and GitHub Release in the same commit series as the version bump so `main`, PyPI, the README, and release metadata stay aligned.
 
 ## CI workflow lessons
