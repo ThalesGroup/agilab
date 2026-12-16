@@ -62,8 +62,8 @@ def test_security_hygiene_report_passes_static_contract(tmp_path: Path) -> None:
     assert "src/agilab/notebook_export_support.py" not in shell_files
     assert "src/agilab/pages/3_WORKFLOW.py" not in shell_files
     assert "install.sh" not in shell_files
-    assert checks["pypi_trusted_publishing_only"]["status"] == "pass"
-    assert checks["codecov_uploads_are_blocking_gates"]["status"] == "pass"
+    assert checks["local_distribution_checks"]["status"] == "pass"
+    assert checks["local_coverage_only"]["status"] == "pass"
     assert checks["local_secret_storage_is_developer_only"]["status"] == "pass"
     assert checks["tracked_source_secret_patterns_absent"]["status"] == "pass"
     assert checks["release_evidence_scope_is_bounded"]["status"] == "pass"
@@ -189,7 +189,7 @@ def test_security_hygiene_static_checks_report_missing_or_unsafe_files(tmp_path:
 
     coverage_check = module._coverage_upload_gate_check(tmp_path)
     assert coverage_check["status"] == "fail"
-    assert "Upload agi-env coverage to Codecov" in coverage_check["details"]["failing_steps"]
+    assert ".github/workflows/coverage.yml" in coverage_check["details"]["unexpected_workflows"]
 
     dry_run_check = module._installer_dry_run_profile_check(tmp_path)
     assert dry_run_check["status"] == "fail"
@@ -554,20 +554,16 @@ def test_security_hygiene_main_prints_pretty_json(capsys) -> None:
     assert payload["status"] == "pass"
     assert payload["summary"]["skipped"] == 2
 
-def test_coverage_upload_gate_ignores_version_comment_but_rejects_advisory_upload(tmp_path: Path) -> None:
+def test_local_coverage_rejects_an_upload_in_the_pages_deployment(tmp_path):
     module = _load_module()
-    source = Path(".github/workflows/coverage.yml").read_text()
-    workflow = tmp_path / ".github/workflows/coverage.yml"
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools/workflow_parity.py").write_text("coverage badge drift guard")
+    workflow = tmp_path / ".github/workflows/docs-publish.yaml"
     workflow.parent.mkdir(parents=True)
-    workflow.write_text(source.replace("# v7.1.1", "# next-compatible-version"))
+    workflow.write_text("jobs: {}")
     assert module._coverage_upload_gate_check(tmp_path)["status"] == "pass"
-
-    marker = "      - name: Upload agi-web coverage to Codecov"
-    assert source.count(marker) == 1
-    workflow.write_text(source.replace(marker, marker + "\n        continue-on-error: true"))
-    result = module._coverage_upload_gate_check(tmp_path)
-    assert result["status"] == "fail"
-    assert "Upload agi-web coverage to Codecov" in result["details"]["failing_steps"]
+    workflow.write_text("uses: codecov/codecov-action@v5")
+    assert module._coverage_upload_gate_check(tmp_path)["status"] == "fail"
 
 
 def test_registered_sources_are_explicit_and_preserve_inventory_tuple(

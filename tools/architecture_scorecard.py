@@ -341,7 +341,7 @@ def _check_supply_chain_and_release(repo_root: Path) -> dict[str, Any]:
         label="Supply-chain and release-proof architecture",
         pass_summary=(
             "release architecture is backed by package contracts, SBOM/audit planning, "
-            "provenance, and release-proof checks"
+            "local distribution manifests, and release-proof checks"
         ),
         fail_summary="release and supply-chain architecture evidence is incomplete",
         required={
@@ -354,10 +354,10 @@ def _check_supply_chain_and_release(repo_root: Path) -> dict[str, Any]:
                 "--check-github-runs",
                 "release_proof.toml",
             ],
-            ".github/workflows/pypi-publish.yaml": [
-                "pypi-provenance-evidence",
-                "publish-release-assets",
-                "trusted publishing",
+            "tools/release/local_packages.py": [
+                "build_manifest(",
+                "write_manifests(",
+                "twine",
             ],
         },
     )

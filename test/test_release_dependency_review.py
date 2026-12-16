@@ -114,7 +114,7 @@ def test_release_boundaries():
     hook = (ROOT / ".githooks/pre-push").read_text()
     script = "tools/release/dependency_review.py"
     assert hook.index(script + ' "$oid"') < hook.index("AGILAB_SKIP_LOCAL_GUARDS")
-    workflow = (ROOT / ".github/workflows/pypi-publish.yaml").read_text()
+    workflow = (ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml").read_text()
     approval = workflow.split("  release-approval:", 1)[1].split(
         "  build-library-packages:", 1
     )[0]

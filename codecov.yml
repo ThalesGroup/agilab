@@ -1,5 +1,5 @@
-# Five component uploads plus the final repository-wide upload.
-# Keep both gates aligned with the uploads in .github/workflows/coverage.yml.
+# Retain the thresholds and flag definitions for historical reports.
+# Current coverage and badge checks run locally without uploads.
 codecov:
   notify:
     after_n_builds: 6

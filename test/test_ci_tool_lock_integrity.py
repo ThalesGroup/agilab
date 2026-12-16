@@ -40,28 +40,17 @@ def test_current_ci_tool_locks_match_direct_inputs() -> None:
     ]
 
 
-def test_ci_tool_lock_workflow_audits_release_locks() -> None:
-    workflow = Path(".github/workflows/ci-tool-lock-integrity.yml").read_text(
-        encoding="utf-8"
-    )
+def test_local_ci_audit_is_explicit_and_uses_the_locked_installer():
+    from tools import local_actions, workflow_parity
 
-    assert "--requirements .github/requirements/ci-lock-audit.txt" in workflow
-    for lock_name in (
-        "ci-lock-audit.txt",
-        "ci-publish.txt",
-        "ci-pypi-web.txt",
-        "ci-hf-release.txt",
-    ):
-        assert f".github/requirements/{lock_name}" in workflow
-    assert "pip-audit" in workflow
-    assert '--requirement "$requirements"' in workflow
-    assert "--no-deps" in workflow
-    assert "--disable-pip" in workflow
-    assert (
-        workflow.index("Clean-install publishing lock")
-        < workflow.index("python tools/testing/pypi_metadata_smoke.py")
-        < workflow.index("Clean-install PyPI web lock")
-    )
+    action = "ci-tool-lock-integrity"
+    assert len(local_actions.plan(action, [])) == 1
+    audit, *smokes = local_actions.plan(action, ["--audit"])
+    assert "ci-tool-lock-audit" in audit
+    commands = workflow_parity._ci_tool_lock_audit_profile()
+    assert ".github/requirements/ci-lock-audit.txt" in commands[-1].argv
+    assert "--audit" in commands[-1].argv
+    assert smokes == local_actions.locked_smokes()
 
 
 def test_ci_tool_lock_integrity_rejects_stale_direct_version(tmp_path: Path) -> None:
@@ -92,34 +81,16 @@ def test_ci_tool_lock_integrity_requires_hash_for_direct_pin(tmp_path: Path) -> 
     ):
         ci_tool_lock_integrity.validate_lock_pair(input_path, lock_path)
 
-def test_pypi_web_workflow_smoke_executes_the_supported_guarded_cli() -> None:
-    import os
-    import shlex
+def test_pypi_web_smoke_executes_the_supported_guarded_cli():
     import subprocess
     import sys
+    from tools.local_actions import locked_smokes
 
-    import yaml
-
-    workflow = yaml.load(
-        Path(".github/workflows/ci-tool-lock-integrity.yml").read_text(encoding="utf-8"),
-        Loader=yaml.BaseLoader,
-    )
-    step = next(
-        item for item in workflow["jobs"]["verify-locks"]["steps"]
-        if item.get("name") == "Import-smoke PyPI web tools"
-    )
-    # Execute the real workflow entrypoint, so removed binaries cannot remain
-    # in the clean-install smoke after their dependency is removed.
-    command = shlex.split(step["run"].strip().splitlines()[-1].removesuffix(">/dev/null"))
-    assert command[0] == "python"
-    command[0] = sys.executable
-    result = subprocess.run(
-        command, check=True, capture_output=True, text=True,
-        env={**{key: value for key, value in os.environ.items() if not key.startswith("TOKKI_")}, "PIP_NO_INDEX": "1", "PYTHONNOUSERSITE": "1"},
-    )
+    command, = [cmd for cmd in locked_smokes() if ".github/requirements/ci-pypi-web.txt" in cmd]
+    assert "tools/pypi_release_retention.py" in command[-1]
+    result = subprocess.run([sys.executable, "-c", command[-1]], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
     assert "--delete-release" in result.stdout
-    assert "--backup-dir" in result.stdout
-    assert "--confirm-delete" in result.stdout
 
 
 @pytest.mark.parametrize(

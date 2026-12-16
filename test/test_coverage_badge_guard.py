@@ -419,7 +419,9 @@ def test_public_badge_fails_closed_without_actions_evidence(monkeypatch, respons
 
 def test_readme_only_cli_does_not_require_xml_or_network(tmp_path, monkeypatch, capsys):
     guard = _load_module()
-    (tmp_path / "README.md").write_text(_readme_badge_html())
+    (tmp_path / "README.md").write_text(
+        '<img src="badges/coverage-agilab.svg" alt="Measured-scope coverage" />'
+    )
     monkeypatch.setattr(guard, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(guard, "run_guard", lambda args: pytest.fail("XML guard called"))
     monkeypatch.setattr(guard, "_public_command", lambda args: pytest.fail("network called"))
@@ -427,17 +429,12 @@ def test_readme_only_cli_does_not_require_xml_or_network(tmp_path, monkeypatch, 
     assert json.loads(capsys.readouterr().out)["success"] is True
 
 
-def test_badge_guard_is_wired_before_ci_dependencies_and_after_coverage_completion():
-    import yaml
-    root = MODULE_PATH.parents[1]
-    ci = yaml.load((root / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
-    steps = ci["jobs"]["local-only-policy"]["steps"]
-    index = next(i for i, step in enumerate(steps)
-                 if step.get("run") == "python tools/coverage_badge_guard.py --readme-only")
-    assert index < next(i for i, step in enumerate(steps) if "Playwright" in step.get("name", ""))
-    assert not (root / ".github/workflows/coverage-badge-public-status.yml").exists()
-    # The existing CLI verifies a completed manual run locally, without a second Actions job.
-    assert "--check-public-workflow" in (root / "tools/coverage_badge_guard.py").read_text()
+def test_badge_guard_runs_in_local_ci_before_extended_checks():
+    from tools.workflow_parity import _local_guardrails_profile
+
+    assert any("tools/coverage_badge_guard.py" in step.argv and "--readme-only" in step.argv
+               for step in _local_guardrails_profile())
+    assert not (MODULE_PATH.parents[1] / ".github/workflows/coverage.yml").exists()
 
 
 def test_web_coverage_hint_keeps_pytest_in_the_qualified_range() -> None:

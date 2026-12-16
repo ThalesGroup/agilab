@@ -16,20 +16,10 @@ from tools.testing import local_validation_receipt as evidence
 from tools.testing.setuptools_native_qualification import validate_native_case
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "ci.yml",
-        "root-test-suite.yml",
-        "windows-core-tests.yml",
-        "coverage.yml",
-        "docs-source-guard.yaml",
-        "docs-publish.yaml",
-        "ui-robot-matrix.yml",
-    ],
-)
-def test_portable_validation_and_pages_are_explicit(name):
-    workflow = yaml.safe_load((Path(".github/workflows") / name).read_text())
+def test_only_pages_deployment_remains_manual():
+    pages, = Path(".github/workflows").glob("*.y*ml")
+    assert pages.name == "docs-publish.yaml"
+    workflow = yaml.safe_load(pages.read_text())
     assert set(workflow.get("on", workflow.get(True))) == {"workflow_dispatch"}
 
 

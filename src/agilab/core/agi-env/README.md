@@ -3,7 +3,6 @@
 [![PyPI version](https://img.shields.io/pypi/v/agi-env.svg?cacheSeconds=300)](https://pypi.org/project/agi-env/)
 [![Python versions](https://img.shields.io/pypi/pyversions/agi-env.svg)](https://pypi.org/project/agi-env/)
 [![License: BSD 3-Clause](https://img.shields.io/pypi/l/agi-env)](https://opensource.org/licenses/BSD-3-Clause)
-[![CI](https://github.com/ThalesGroup/agilab/actions/workflows/ci.yml/badge.svg)](https://github.com/ThalesGroup/agilab/actions/workflows/ci.yml)
 [![Coverage](https://raw.githubusercontent.com/ThalesGroup/agilab/main/badges/coverage-agi-env.svg)](https://codecov.io/gh/ThalesGroup/agilab?flags%5B0%5D=agi-env)
 [![API docs](https://img.shields.io/badge/docs-agi--env-brightgreen.svg)](https://thalesgroup.github.io/agilab/agi-env.html)
 

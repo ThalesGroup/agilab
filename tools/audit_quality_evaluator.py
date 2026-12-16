@@ -99,7 +99,7 @@ PREFLIGHT_LINES = (
     "- ADOPTION.md",
     "- CHANGELOG.md",
     "- docs/source/release-proof.rst",
-    "- .github/workflows/pypi-publish.yaml",
+    "- tools/release/local_packages.py",
     "",
     "Useful commands:",
     "- git status --short --branch --untracked-files=no",

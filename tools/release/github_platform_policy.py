@@ -501,6 +501,26 @@ def _workflow_events(text: str) -> set[str]:
         raise ValueError(
             "only explicit workflow_dispatch is allowed; automatic Actions are prohibited"
         )
+    jobs = payload.get("jobs")
+    if not isinstance(jobs, dict) or set(jobs) != {"deploy"}:
+        raise ValueError("only the Pages deployment job is permitted")
+    job = jobs["deploy"]
+    steps = job.get("steps", [])
+    if (
+        job.get("runs-on") != "ubuntu-latest"
+        or job.get("environment", {}).get("name") != "github-pages"
+        or "strategy" in job
+        or "services" in job
+        or len(steps) != 3
+        or not all(isinstance(step, dict) for step in steps)
+        or not all(token in steps[0].get("run", "") for token in
+                   ("releases/assets/", "sha256sum --check", "GITHUB_SHA"))
+        or "uses" in steps[0]
+        or any("run" in step for step in steps[1:])
+        or any(not re.fullmatch(rf"actions/{action}@[0-9a-f]{{40}}", step.get("uses", ""))
+               for action, step in zip(("upload-pages-artifact", "deploy-pages"), steps[1:]))
+    ):
+        raise ValueError("expected only archive verification and pinned Pages deployment actions")
     return events
 
 
@@ -567,8 +587,11 @@ def check_workflow_cost(root: Path, *, ref: str | None = None) -> dict[str, Any]
         checks = policy.get("main_ruleset", {}).get("required_status_checks", [])
         if checks != []:
             failures.append("portable CI status checks must not be required")
-        if not workflows:
-            failures.append("workflow inventory is missing or empty")
+        pages = ".github/workflows/docs-publish.yaml"
+        if pages not in workflows:
+            failures.append("missing manual Pages deployment")
+        for extra in sorted(set(workflows) - {pages}):
+            failures.append(f"{extra}: only Pages deployment may run on GitHub")
         for name, text in workflows.items():
             count += 1
             try:

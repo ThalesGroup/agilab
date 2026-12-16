@@ -273,12 +273,10 @@ concurrent writer replacing directories or symlinks.
 <sub>The <em>release proof</em>, <em>supply chain</em>, and <em>first proof</em>
 badges above are static labels that link to the
 <a href="https://thalesgroup.github.io/agilab/release-proof.html">release-proof page</a>;
-they do not reflect live CI state. For live status, see the workflow badges
-below.</sub>
+they do not reflect live CI state. Run <code>./dev ci</code> locally and use
+<code>./dev actions coverage</code> for a fresh measurement.</sub>
 
 <p>
-  <a href="https://github.com/ThalesGroup/agilab/actions/workflows/ci.yml"><img src="https://github.com/ThalesGroup/agilab/actions/workflows/ci.yml/badge.svg?branch=main" alt="Repo guardrails" /></a>
-  <a href="https://github.com/ThalesGroup/agilab/actions/workflows/coverage.yml?query=branch%3Amain+event%3Aworkflow_dispatch"><img src="https://github.com/ThalesGroup/agilab/actions/workflows/coverage.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Coverage workflow (main manual)" /></a>
   <a href="https://codecov.io/gh/ThalesGroup/agilab"><img src="https://raw.githubusercontent.com/ThalesGroup/agilab/main/badges/coverage-agilab.svg" alt="Measured-scope coverage" /></a>
 </p>
 

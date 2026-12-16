@@ -160,7 +160,7 @@ jobs:
           # Exact-key only: the key tracks the resolved Playwright version, so a
           # version bump rolls to a fresh cache instead of restoring stale
           # browser revisions and unioning them into ever-growing saves.
-          key: playwright-${{ runner.os }}-py${{ matrix.python-version }}-${{ steps.playwright-version.outputs.version }}-chromium
+          key: playwright-${{ runner.os }}-py${{ matrix.python-version }}-${{ steps.playwright-version.outputs.version }}-chromium-headless-shell
 
       - name: Configure Ubuntu APT sources
         uses: ./.github/actions/configure-ubuntu-apt
@@ -168,14 +168,17 @@ jobs:
       - name: Install Playwright browser for frontend smoke
         run: |
           set -euxo pipefail
-          uv --preview-features extra-build-dependencies run --with "playwright==${{ steps.playwright-version.outputs.version }}" python -m playwright install --with-deps chromium
+          uv --preview-features extra-build-dependencies run --with "playwright==${{ steps.playwright-version.outputs.version }}" python -m playwright install --with-deps chromium --only-shell
 
       - name: Save Playwright browser cache
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        # Each release tag has its own cache scope. Only seed the shared default branch.
+        if: >-
+          github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+          && steps.playwright-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-py${{ matrix.python-version }}-${{ steps.playwright-version.outputs.version }}-chromium
+          key: playwright-${{ runner.os }}-py${{ matrix.python-version }}-${{ steps.playwright-version.outputs.version }}-chromium-headless-shell
 
       - name: Run portable coverage for tags without local evidence
         if: steps.local-preflight.outputs.portable_validated != 'true'

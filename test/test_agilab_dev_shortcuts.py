@@ -810,6 +810,8 @@ def test_typing_shortcut_invokes_ty_typing_profile():
 
 def test_release_shortcut_runs_local_release_guards():
     assert agilab_dev.planned_commands(["release"]) == [
+        ["uv", "--preview-features", "extra-build-dependencies", "run", "python",
+         "tools/release/github_platform_policy.py", "--check-workflow-cost"],
         [
             "uv",
             "--preview-features",
@@ -835,8 +837,6 @@ def test_release_shortcut_runs_local_release_guards():
             "run",
             "python",
             "tools/release_plan.py",
-            "--check-workflow",
-            ".github/workflows/pypi-publish.yaml",
         ],
         [
             "uv",
@@ -876,8 +876,6 @@ def test_release_shortcut_runs_local_release_guards():
             "run",
             "python",
             "tools/pypi_trusted_publisher_contract.py",
-            "--check-workflow",
-            ".github/workflows/pypi-publish.yaml",
         ],
         [
             "uv",
@@ -944,6 +942,10 @@ def test_release_shortcut_runs_local_release_guards():
             "--profile",
             "shared-core-typing",
             "--profile",
+            "ui-frontend-smoke",
+            "--profile",
+            "release-proof",
+            "--profile",
             "docs",
         ],
         [
@@ -989,6 +991,7 @@ def test_publish_testpypi_shortcut_runs_local_rehearsal_path():
             "--verbose",
             "--git-reset-on-failure",
             "--no-pypirc-check",
+            "--build-only",
         ]
     ]
 
@@ -1011,6 +1014,7 @@ def test_publish_testpypi_shortcut_keeps_explicit_arguments():
             "--verbose",
             "--git-reset-on-failure",
             "--no-pypirc-check",
+            "--build-only",
             "--dry-run",
             "--version",
             "2026.05.12",
@@ -1026,7 +1030,7 @@ def test_publish_testpypi_shortcut_rejects_repo_override():
 def test_release_shortcut_keeps_impact_arguments():
     commands = agilab_dev.planned_commands(["release", "--files", "pyproject.toml"])
 
-    assert commands[0] == [
+    assert commands[1] == [
         "uv",
         "--preview-features",
         "extra-build-dependencies",
@@ -1035,7 +1039,7 @@ def test_release_shortcut_keeps_impact_arguments():
         "tools/agilab_audit.py",
         "--strict",
     ]
-    assert commands[1] == [
+    assert commands[2] == [
         "uv",
         "--preview-features",
         "extra-build-dependencies",
@@ -1060,7 +1064,7 @@ def test_release_shortcut_routes_hotfix_options_to_release_policy():
         ]
     )
 
-    assert commands[1] == [
+    assert commands[2] == [
         "uv",
         "--preview-features",
         "extra-build-dependencies",
@@ -1070,20 +1074,18 @@ def test_release_shortcut_routes_hotfix_options_to_release_policy():
         "--files",
         "pyproject.toml",
     ]
-    assert commands[2] == [
+    assert commands[3] == [
         "uv",
         "--preview-features",
         "extra-build-dependencies",
         "run",
         "python",
         "tools/release_plan.py",
-        "--check-workflow",
-        ".github/workflows/pypi-publish.yaml",
         "--skip-existing-pypi",
         "--impact-base-ref",
         "v2026.06.04",
     ]
-    assert commands[3] == [
+    assert commands[4] == [
         "uv",
         "--preview-features",
         "extra-build-dependencies",

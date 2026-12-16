@@ -662,6 +662,9 @@ def _guess_tests_for_file(
     repo = REPO_ROOT
     index = test_index or _build_test_index()
     workflow_tests = {
+        "tools/local_actions.py": "test/test_agilab_local_actions.py",
+        "tools/release/local_packages.py": "test/test_agilab_local_actions.py",
+        "tools/release/local_pages.py": "test/test_agilab_local_actions.py",
         ".github/workflows/ci.yml": "test/test_ci_workflow.py",
         ".github/workflows/coverage.yml": "test/test_coverage_workflow.py",
         ".github/workflows/docs-source-guard.yaml": "test/test_ci_workflow.py",

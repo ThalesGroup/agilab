@@ -139,8 +139,8 @@ def _cost_checkout(tmp_path):
     workflows.mkdir(parents=True)
     policy = _load_module().load_policy()
     (root / ".github/platform-policy.json").write_text(json.dumps(policy))
-    (workflows / "manual.yml").write_text(
-        "name: explicit\non:\n  workflow_dispatch:\njobs: {}\n"
+    (workflows / "docs-publish.yaml").write_bytes(
+        Path(".github/workflows/docs-publish.yaml").read_bytes()
     )
     return root
 
@@ -187,6 +187,21 @@ def test_malformed_missing_or_duplicate_event_declarations_fail(tmp_path, text):
     assert module.check_workflow_cost(root)["status"] == "fail"
 
 
+def test_only_the_manual_pages_job_is_allowed(tmp_path):
+    module = _load_module()
+    root = _cost_checkout(tmp_path)
+    workflow = root / ".github/workflows/docs-publish.yaml"
+    contents = workflow.read_text()
+    extra = workflow.with_name("another-manual.yaml")
+    extra.write_text(contents)
+    assert module.check_workflow_cost(root)["status"] == "fail"
+    extra.unlink()
+    workflow.write_text(contents.replace("jobs:", "jobs:\n  tests: {}"))
+    assert module.check_workflow_cost(root)["status"] == "fail"
+    workflow.write_text(contents.replace("actions/deploy-pages@", "actions/checkout@"))
+    assert module.check_workflow_cost(root)["status"] == "fail"
+
+
 def test_disabled_actions_and_no_ci_requirements_are_desired(tmp_path):
     module = _load_module()
     root = _cost_checkout(tmp_path)
@@ -219,9 +234,9 @@ def test_clean_working_tree_cannot_hide_an_automatic_workflow_in_nominated_sha(
             return policy_raw
         if args[0] == "ls-tree":
             oid = "c" * 40 if args[3] == bad else "d" * 40
-            return f"100644 blob {oid}\t.github/workflows/new-unlisted.yml\0".encode()
+            return f"100644 blob {oid}\t.github/workflows/docs-publish.yaml\0".encode()
         if args[:2] == ("cat-file", "blob"):
-            return b"on: push\n" if args[-1] == "c" * 40 else b"on: workflow_dispatch\n"
+            return b"on: push\n" if args[-1] == "c" * 40 else (root / ".github/workflows/docs-publish.yaml").read_bytes()
         raise AssertionError(args)
 
     monkeypatch.setattr(module, "_git_bytes", git_bytes)

@@ -560,6 +560,7 @@ def _core_tests_profile() -> list[CommandSpec]:
         "src/agilab/core/agi-env/test",
         "src/agilab/core/agi-cluster/test",
     ]
+    argv[argv.index("pytest")] = "pytest==9.1.1"
     return [
         CommandSpec(label="current-host core tests", argv=argv, timeout_seconds=2700)
     ]

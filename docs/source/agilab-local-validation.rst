@@ -16,101 +16,97 @@ coverage and hosted services require explicit profiles. Use ``--no-sync`` only
 with an already prepared developer environment. Do not export ``UV_NO_SYNC``
 over nested isolated qualification commands.
 
-Opt-in qualification
---------------------
+Local jobs
+----------
+
+Run ``./dev actions`` to list the names. The commands below run on the
+current host. Each qualification is explicit. Keep the results for each
+operating system separate.
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 44 26
+   :widths: 37 63
 
-   * - Former hosted job or surface
-     - Local command
-     - Remaining boundary
-   * - repo-guardrails / local-only-policy
-     - ``./dev ci``; ``./dev flow guardrails-extended``
-     - Extended checks need browser, Node and supply-chain tools; APT setup remains Linux-only.
-   * - base-python-compat
-     - ``./dev flow base-python-compat``
-     - Isolated Python 3.12/3.14, Pillow 13 and DuckDB 1.4/2.0 on this host.
-   * - clean-public-install
-     - ``./dev flow public-install``
-     - Exact manifest-pinned PyPI package, installed first-proof and isolated home; other OSes remain separate.
-   * - root-test-suite
-     - ``./dev flow root-tests setuptools-native``
-     - Canonical isolated collection and actual SDK-selected native compilation at setuptools 83.0.0/84.2.1; no skipped compile claim.
-   * - windows-core-tests
-     - ``./dev flow core-tests`` for current-host tests
-     - The Windows manual workflow retains the actual junction-before-target-read test and warning audit.
-   * - coverage / agi-env, agi-core, agi-gui, agi-web, aggregate
-     - ``./dev flow coverage`` or explicit component profiles
-     - Fresh XML, GUI-observed core, source inventories and badge drift; real Python 3.14t and standalone Python 3.12 telemetry remain in GUI coverage.
-   * - docs-source-guard
-     - ``./dev flow docs-guard``
-     - Read-only integrity and proof checks plus their regression tests.
-   * - docs-publish build
-     - ``./dev docs`` then ``./dev flow docs``
-     - Refresh the source stamp, then verify and build Sphinx. Graphviz must already be installed.
-   * - ui-robot-matrix
-     - ``./dev flow ui-robot-matrix``
-     - Planned shards, strict trends, manifests, aggregate coverage and failure-bundle replay on this host.
-   * - CI tool locks
-     - ``./dev flow ci-tool-lock-integrity``; opt-in ``ci-tool-lock-audit``
-     - Locked advisory audit keeps its Linux x86_64 / Python 3.13 contract.
-   * - Polars 2 runtime
-     - ``./dev flow polars-2-runtime``
-     - Explicit isolated same-process evidence on the recorded host.
-   * - Public demo smoke
-     - ``uv run python tools/hf_space_smoke.py --json``
-     - Network/service observation; hosted install/visual robot profiles remain opt-in.
-   * - ensure-roadmap-label
-     - GitHub-only label administration
-     - Run locally with ``gh label create roadmap --force --color 0E8A16 --description 'Roadmap votes and roadmap-planning issues'`` when label maintenance is requested.
-   * - pypi-pending-trusted-publisher / pypi-release-retention
-     - Existing explicit maintainer workflows and local retention tooling
-     - Account configuration and read-only cleanup planning retain their gates.
-   * - Release planning, audit, SBOM and preflight
-     - Existing ``./dev release`` and supply-chain tools
-     - Publication, signing and credentials retain their existing gates.
+   * - Command
+     - Scope
+   * - ``./dev actions ci``
+     - Extended guardrails, Python compatibility, clean public installation
+       and the public demo smoke test. Requires network, Node and browsers.
+   * - ``./dev actions root-test-suite``
+     - Isolated tests and native worker compilation at both setuptools bounds.
+   * - ``./dev actions windows-core-tests``
+     - Native Windows with Python 3.13, the junction regression and strict
+       warning audit. Run ``uv run python -m tools.local_actions windows-core-tests``
+       in a native shell without the Unix launcher.
+   * - ``./dev actions coverage``
+     - Component XML, GUI observations of core, aggregate and badge drift.
+       Use ``./dev badge`` to check existing results. No Codecov uploads.
+   * - ``./dev actions docs-source-guard``
+     - Read-only source integrity, release proof and regression tests.
+   * - ``./dev actions docs-publish``
+     - Verify public sources and build a ZIP for Pages with local Sphinx
+       and Graphviz. No site is published by this command.
+   * - ``./dev actions ui-robot-matrix``
+     - UI scenarios, strict trends, manifests and failure-bundle replay.
+   * - ``./dev actions ci-tool-lock-integrity``
+     - Portable integrity checks. Add ``--audit`` on Linux x86_64 for
+       advisory checks and isolated, hash-locked tool imports.
+   * - ``./dev actions agilab-polars-2-runtime-qualification``
+     - Python 3.12, 3.13 and 3.14 on this host. Run separately on Linux
+       and Windows to qualify both.
+   * - ``./dev actions ensure-roadmap-label``
+     - Inspect the roadmap label using the GitHub CLI. Only ``--apply``
+       creates or updates it in ThalesGroup/agilab.
+   * - ``./dev actions pypi-pending-trusted-publisher``
+     - Pass ``--project-name NAME --environment NAME`` to preview a claim.
+       This does not register a publisher.
+   * - ``./dev actions pypi-release-retention``
+     - Repeat ``--delete-release NAME==VERSION`` to preview exact targets.
+       This command can only plan cleanup.
+   * - ``./dev actions pypi-publish`` and ``./dev actions test-pypi-publish``
+     - Both commands prepare and check the same local distributions.
+       Neither uses a publishing credential or uploads files.
 
-``./dev badge`` verifies freshness; it does not run coverage. ``./dev flow badges`` regenerates SVGs from XML; it does not run tests. Component percentages
-remain bound to their actual source and platform evidence. A Mac run proves
-neither Windows junction behaviour nor a full hosted OS/Python matrix.
+Preparing packages
+------------------
 
-GitHub exceptions
------------------
+Use a clean checkout for release candidates. Run ``./dev release`` for
+release checks. Run ``./dev actions pypi-publish`` to build the full release
+plan or select specific packages with repeated ``--package NAME`` arguments.
+The builder copies tracked working files into a temporary directory, including
+tracked edits. Untracked files are excluded. It checks package identity,
+version, artifact types and metadata with Twine and writes SHA-256 manifests
+alongside the verified files in ``reports/agilab-local-distributions/``.
+Use ``--output DIR`` for a different unused directory. Existing outputs are
+never overwritten.
 
-All current and future workflow files permit only explicit manual triggers.
-The repository Actions policy remains disabled. ``./dev local`` and the local
-pre-push hook inventory every workflow; pre-push verifies nominated commit trees.
-Missing, malformed, duplicate and automatic event declarations fail closed.
-The coverage badge discloses
-``main`` / ``workflow_dispatch`` and its trusted postflight compares the actual
-public image with that completed manual run. Run that verifier locally afterward
-with ``python tools/coverage_badge_guard.py --check-public-workflow --workflow-run-id <id>``.
-There is no automatic postflight Actions chain. It is not the status of local validation.
+A local build does not attest or release a package. Public distribution,
+account changes, external artifact publication and deployment to Hugging Face
+require separate authorization and an approved identity. The retired PyPI
+workflow under ``test/fixtures/`` only supports regression tests for historical
+release contracts.
 
-Pages remains an explicit manual publisher. Generated ``docs/html`` and coverage
-outputs are ignored, so a fresh hosted checkout cannot upload a local build.
-There is no trusted local-artifact upload channel in this migration. The manual
-Pages job therefore still rebuilds only this checkout's public ``docs/source``
-before the existing Pages/OIDC deployment, when publication is explicitly requested. No arbitrary URL download, private
-documentation import or generated HTML commit is introduced.
+GitHub Pages
+------------
 
-PyPI/TestPyPI trusted publishing, GitHub Release and dataset artifacts, artifact
-attestations, Hugging Face publication, Actions-token signing qualification and
-current-run artifact identity keep their existing service permissions and gates.
-This migration does not dispatch workflows, enable Actions, publish a site or
-release, or change repository branch protections.
+The offline policy and pre-push check allow one manually dispatched Pages
+deployment. No portable checks run on GitHub. From a clean checkout of the
+approved main commit, run ``./dev actions docs-publish``. Pass repeated
+``--receipt PATH`` arguments when local evidence is used for the release
+proof. The build verifies public sources, requires a valid index and excludes
+hidden build state. Review ``reports/agilab-pages.zip`` and keep the SHA-256
+printed by the builder.
+
+For an explicitly approved publication, attach the ZIP to the intended
+GitHub Release in ThalesGroup/agilab. Use the numeric release asset ID and
+the local SHA-256 as ``asset_id`` and ``sha256`` when dispatching
+``docs-publish.yaml`` on main. The deployment uses the ``github-pages``
+environment. It fetches the asset from this repository, verifies the digest,
+source commit and archive paths, and uploads the static site. If main has
+moved, rebuild locally. The public URL stays https://thalesgroup.github.io/agilab/.
 
 Local evidence
 --------------
-
-Real tagged publication requires ``./dev flow coverage --receipt reports/local-validation/agilab-coverage.json``
-after release source preparation, including versions, pins, badges and generated
-docs. The tagged publisher verifies and reuses that receipt without cleaning or
-regenerating covered XML. Other local preflight guards remain enabled, and the
-receipt is checked again just before upload. A source or artifact change requires
-fresh local qualification; it never dispatches portable coverage implicitly.
 
 Use ``--receipt`` for a fresh execution with the source inventory, input hashes,
 verifier hash, Python identity, configuration, terminal results and declared

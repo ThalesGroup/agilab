@@ -96,7 +96,7 @@ Use for risky or multi-step work.
    - For operational plans such as "next move", "ready for release", "release it",
      or "sync HF", inspect the current workflow/tooling files before proposing
      sequencing. In AGILAB release work, check `./dev --print-only release`,
-     `.github/workflows/pypi-publish.yaml`, and `tools/release_plan.py` before
+     `tools/release/local_packages.py`, and `tools/release_plan.py` before
      deciding which steps are local preflight, GitHub workflow jobs, or manual
      follow-ups.
 

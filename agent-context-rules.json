@@ -113,7 +113,7 @@
             "AGENTS.md",
             ".claude/skills/agilab-release-verification/SKILL.md",
             "tools/release_plan.py",
-            ".github/workflows/pypi-publish.yaml"
+            "tools/release/local_packages.py"
           ],
           "commands": [
             "./dev --print-only release",

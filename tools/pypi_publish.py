@@ -20,12 +20,11 @@ Highlights
 
 Typical:
   uv run tools/pypi_publish.py --repo testpypi
-  # Real PyPI publication must use .github/workflows/pypi-publish.yaml
-  # with PyPI Trusted Publishing / OIDC.
+  # Prepare and verify packages without uploading to any index
+  ./dev actions pypi-publish
 
 Notes
-- Real PyPI uploads are offloaded to the GitHub pypi-publish workflow only so
-  published files show Trusted Publishing / OIDC provenance.
+- Production uploads require a separately approved trusted publisher.
 - Cleanup/purge uses PyPI web login and needs real account USER/PASS (not token).
 """
 
@@ -1811,8 +1810,8 @@ def twine_upload(files: List[str], repo: str, skip_existing: bool, retries: int)
         raise SystemExit("No artifacts to upload")
     if repo == "pypi":
         raise SystemExit(
-            "ERROR: Real PyPI uploads are offloaded to the GitHub pypi-publish workflow. "
-            "Use the workflow so PyPI files are uploaded via Trusted Publishing/OIDC."
+            "ERROR: Real PyPI uploads require a separately approved trusted publisher. "
+            "Use ./dev actions pypi-publish to prepare and verify local distributions."
         )
     UPLOAD_COLLISION_DETECTED = False
     UPLOAD_SUCCESS_COUNT = 0
@@ -2548,8 +2547,8 @@ def _release_changed_notes(package_names: list[str], chosen_version: str) -> str
         f"- Published AGILAB `{chosen_version}` to PyPI for {packages}.\n"
         "- Updated release metadata so public docs, changelog, PyPI, and GitHub "
         "Releases point to the same source tag.\n"
-        "- Kept release follow-up available through the explicit "
-        "workflow_dispatch release workflow; pushing a tag does not trigger it.\n"
+        "- Local package checks are available through ./dev actions pypi-publish. "
+        "Pushing a tag does not trigger a publication.\n"
     )
 
 

@@ -17,13 +17,10 @@ sys.path.insert(0, str(REPO_ROOT / "tools"))
 
 from package_split_contract import (  # noqa: E402
     LIBRARY_PACKAGE_CONTRACTS,
-    PACKAGE_NAMES,
     UMBRELLA_PACKAGE_CONTRACT,
 )
 
-WORKFLOW_PATH = REPO_ROOT / ".github/workflows/pypi-publish.yaml"
-TEST_PYPI_WORKFLOW_PATH = REPO_ROOT / ".github/workflows/test-pypi-publish.yaml"
-PYPI_RELEASE_RETENTION_WORKFLOW_PATH = REPO_ROOT / ".github/workflows/pypi-release-retention.yaml"
+WORKFLOW_PATH = REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml"
 
 
 def test_pypi_publish_workflow_is_valid_yaml() -> None:
@@ -163,10 +160,6 @@ def test_pypi_publish_release_tests_use_local_parity_profiles() -> None:
     assert "id: playwright-cache" in text
     assert "actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae" in text
     assert "path: ~/.cache/ms-playwright" in text
-    assert (
-        "key: playwright-${{ runner.os }}-py${{ matrix.python-version }}"
-        "-${{ steps.playwright-version.outputs.version }}-chromium"
-    ) in text
     assert "restore-keys" not in text.split("Restore Playwright browser cache", 1)[1].split(
         "Install Playwright browser for frontend smoke", 1
     )[0]
@@ -179,7 +172,6 @@ def test_pypi_publish_release_tests_use_local_parity_profiles() -> None:
     assert "Install Playwright browser for frontend smoke" in text
     assert "python -m playwright install --with-deps chromium" in text
     assert "Save Playwright browser cache" in text
-    assert "steps.playwright-cache.outputs.cache-hit != 'true'" in text
     assert "actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae" in text
     assert text.index("Install Playwright browser for frontend smoke") < text.index(
         "Save Playwright browser cache"
@@ -194,6 +186,26 @@ def test_pypi_publish_release_tests_use_local_parity_profiles() -> None:
     assert "--profile dependency-policy" in text
     assert "--profile release-proof" in text
     assert "uv run --dev --project agi-cluster python -m pytest" not in text
+
+
+def test_release_browser_cache_is_headless_and_saved_only_on_the_default_branch() -> None:
+    workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    steps = workflow["jobs"]["test"]["steps"]
+    restore = next(step for step in steps if step.get("id") == "playwright-cache")
+    install = next(step for step in steps if "playwright install" in step.get("run", ""))
+    save, = (step for step in steps if step.get("uses", "").startswith("actions/cache/save@"))
+
+    assert "if" not in install  # System libraries are needed even on a cache hit.
+    assert "playwright install --with-deps chromium --only-shell" in install["run"]
+    assert restore["with"]["key"] == save["with"]["key"] == (
+        "playwright-${{ runner.os }}-py${{ matrix.python-version }}"
+        "-${{ steps.playwright-version.outputs.version }}-chromium-headless-shell"
+    )
+    assert restore["with"]["path"] == save["with"]["path"] == "~/.cache/ms-playwright"
+    assert " ".join(save["if"].split()) == (
+        "github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch "
+        "&& steps.playwright-cache.outputs.cache-hit != 'true'"
+    )
 
 
 def test_release_only_offloads_portable_suites_with_verified_tag() -> None:
@@ -696,35 +708,6 @@ def test_pypi_publish_does_not_recreate_legacy_single_pypi_environment() -> None
     assert re.search(r"^\s*name:\s*pypi\s*$", text, re.MULTILINE) is None
 
 
-def test_test_pypi_publish_uses_the_local_shortcut() -> None:
-    text = TEST_PYPI_WORKFLOW_PATH.read_text(encoding="utf-8")
-    tool_text = (REPO_ROOT / "tools/pypi_publish.py").read_text(encoding="utf-8")
-    contract_text = (REPO_ROOT / "tools/package_split_contract.py").read_text(encoding="utf-8")
-
-    assert "./dev publish-testpypi" in text
-    assert "2026.05.12rc1" in text
-    assert "next available TestPyPI .postN retry" in text
-    assert "user: __token__" in text
-    assert "password: ${{ secrets.TEST_PYPI_API_TOKEN || secrets.TEST_PYPI_SECRET }}" in text
-    assert "--requirements .github/requirements/ci-publish.txt" in text
-    assert 'UV_NO_SYNC: "1"' in text
-    assert "--build-only" in text
-    assert "actions/upload-artifact@" in text
-    assert "actions/download-artifact@" in text
-    assert "repository-url: https://test.pypi.org/legacy/" in text
-    assert "packages-dir: testpypi-artifact/distributions/" in text
-    assert "TWINE_PASSWORD" not in text
-
-    assert "CORE = [" not in text
-    assert "versions.json" not in text
-    assert "Build & upload library packages" not in text
-    assert "Build & upload umbrella" not in text
-
-    assert "package_split_contract" in tool_text
-    for package in PACKAGE_NAMES:
-        assert package in contract_text
-
-
 def test_proof_repair_preflight_preserves_publication_boundary() -> None:
     import os
     import subprocess
@@ -875,22 +858,6 @@ def test_pypi_publication_has_no_cleanup_job_inputs_credentials_or_dependency() 
     assert "pypi-release-retention" not in payload["jobs"]["publish-release-assets"]["needs"]
 
 
-def test_manual_cleanup_workflow_only_plans_exact_targets_without_secrets() -> None:
-    text = PYPI_RELEASE_RETENTION_WORKFLOW_PATH.read_text(encoding="utf-8")
-    payload = yaml.load(text, Loader=yaml.BaseLoader)
-    assert set(payload["on"]) == {"workflow_dispatch"}
-    assert set(payload["on"]["workflow_dispatch"]["inputs"]) == {"delete_releases"}
-    assert payload["permissions"] == {"contents": "read"}
-    assert set(payload["jobs"]) == {"cleanup-plan"}
-    assert "--delete-release" in text
-    assert "--dry-run" in text
-    assert "--confirm-delete" not in text
-    assert "secrets." not in text
-    assert "environment:" not in text
-    assert "pypi-release-prune" not in text
-    assert "agilab_pypi_explicit_cleanup_plan.json" in text
-
-
 def test_release_assets_remain_gated_by_approval_and_provenance_without_cleanup() -> None:
     payload = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
     assets = payload["jobs"]["publish-release-assets"]
@@ -921,7 +888,4 @@ def test_release_evidence_instructions_match_manual_workflow_policy() -> None:
     assert 'gh run list' in instructions
     assert '--commit "$RELEASE_COMMIT"' in instructions
 
-    for filename in ("ci.yml", "root-test-suite.yml", "docs-source-guard.yaml"):
-        definition = yaml.safe_load((REPO_ROOT / ".github/workflows" / filename).read_text())
-        triggers = definition.get("on", definition.get(True, {}))
-        assert set(triggers) == {"workflow_dispatch"}, filename
+    assert not (REPO_ROOT / ".github/workflows/pypi-publish.yaml").exists()

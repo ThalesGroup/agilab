@@ -379,7 +379,7 @@ def check_release_friction(repo_root: Path) -> Check:
         "Release skip-existing package mode",
         ok,
         "release plan can avoid rebuilding and reuploading packages whose artifacts already exist",
-        evidence=("tools/release_plan.py", ".github/workflows/pypi-publish.yaml"),
+        evidence=("tools/release_plan.py", "tools/release/local_packages.py"),
         details={
             "pypi_selection_mode": payload.get("pypi_selection_mode"),
             "pypi_publish_selected": payload.get("pypi_publish_selected"),

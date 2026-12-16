@@ -418,7 +418,7 @@ def test_root_wheel_package_discovery_keeps_cli_subpackages() -> None:
 
 
 def test_workflow_and_docs_cover_the_same_package_split() -> None:
-    workflow = (REPO_ROOT / ".github/workflows/pypi-publish.yaml").read_text(
+    workflow = (REPO_ROOT / "test/fixtures/retired-publisher/pypi-publish.yaml").read_text(
         encoding="utf-8"
     )
     docs = (REPO_ROOT / "docs/source/package-publishing-policy.rst").read_text(

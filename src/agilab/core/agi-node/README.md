@@ -3,7 +3,6 @@
 [![PyPI version](https://img.shields.io/pypi/v/agi-node.svg?cacheSeconds=300)](https://pypi.org/project/agi-node/)
 [![Python versions](https://img.shields.io/pypi/pyversions/agi-node.svg)](https://pypi.org/project/agi-node/)
 [![License: BSD 3-Clause](https://img.shields.io/pypi/l/agi-node)](https://opensource.org/licenses/BSD-3-Clause)
-[![CI](https://github.com/ThalesGroup/agilab/actions/workflows/ci.yml/badge.svg)](https://github.com/ThalesGroup/agilab/actions/workflows/ci.yml)
 [![Coverage](https://raw.githubusercontent.com/ThalesGroup/agilab/main/badges/coverage-agi-node.svg)](https://codecov.io/gh/ThalesGroup/agilab?flags%5B0%5D=agi-node)
 [![API docs](https://img.shields.io/badge/docs-agi--node-brightgreen.svg)](https://thalesgroup.github.io/agilab/agi-node.html)
 

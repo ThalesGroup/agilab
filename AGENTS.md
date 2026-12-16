@@ -131,30 +131,28 @@ Use this runbook whenever you:
   reproduced or validated locally. First run the narrowest local check that can prove the change:
   targeted `pytest`, isolated coverage commands, `py_compile`, Sphinx builds, and release dry-runs.
   Reserve coverage badge generation for release/pre-release validation or badge tooling changes.
-  Keep repository Actions disabled and every workflow explicit `workflow_dispatch` only.
-  Hosted runs require an explicitly requested service/publication or real native-platform
-  qualification; portable validation and final integration run locally.
-  `./dev local` checks the offline workflow cost policy. Pre-push applies the same
-  policy to every nominated commit tree, including future unknown workflows; a clean
-  working tree must not conceal an automatic trigger in a pushed commit. Publishers
-  must never dispatch portable coverage as an implicit prerequisite.
-  When a change maps to a workflow profile, prefer
-  `uv --preview-features extra-build-dependencies run python tools/workflow_parity.py --profile <name>`
-  over handwritten command variants.
-- **Release coverage on the maintainer machine**: After local release checks, use
-  `./dev release-tag <tag>` in a clean checkout of the intended release commit.
-  It runs the agi-env, agi-gui and combined core suites, verifies their local
-  receipt and signs the tag locally. Use `./dev release-tag --check-only` to run
-  the same checks without signing. To reuse an unchanged receipt on this
-  machine, add `--receipt reports/local-validation/agilab-release-coverage.json`.
-  Keep the full receipt private. Review and push the signed tag through the
-  normal protected route, then dispatch publication explicitly with the tag as
-  the workflow ref. Branch dispatches retain all hosted tests. The signature
-  records the maintainer's declaration. GitHub checks the signed tag, commit,
-  profile list and receipt digest format. It cannot inspect local artifacts.
-  Ordinary tags retain full hosted testing. Invalid declarations stop publication.
-  The Linux browser and install checks, dependency review, typing, supply chain
-  and approval steps still run on GitHub.
+  Only the manual `docs-publish.yaml` deployment may run on GitHub. Keep Actions
+  disabled by default. Local validation and pre-push check the working tree and
+  each nominated commit respectively. Never trigger a hosted check from a publisher.
+  Use `./dev actions` for the list of jobs. `./dev local` is the fast entry point.
+  `./dev actions ci` includes extended checks, installation and the public demo.
+  `./dev actions coverage` runs the component suites and badge drift checks.
+  Run `./dev actions windows-core-tests` on native Windows with Python 3.13.
+  Use `./dev actions ci-tool-lock-integrity --audit` on Linux x86_64.
+- **Package preparation**: Run `./dev release` for release gates, then
+  `./dev actions pypi-publish` or `./dev actions test-pypi-publish` to build and
+  check distributions locally. Repeat `--package NAME` to select packages and
+  use `--output DIR` for an unused destination. No publisher is configured.
+  Keep credentials, account changes, signing and uploads out of these commands.
+  `./dev release-tag --check-only` validates portable coverage without signing.
+  The retired publisher fixture is only for auditing previous release contracts.
+- **Public Pages**: Run `./dev actions docs-publish` from the clean main commit
+  with Graphviz installed. Pass repeated `--receipt PATH` for verified local
+  release evidence. Inspect `reports/agilab-pages.zip` before publication.
+  When explicitly authorized, attach that ZIP to the approved GitHub Release.
+  Dispatch the Pages deployment on the same main commit with its numeric asset
+  ID and the locally printed SHA-256. Keep the github-pages environment approval.
+  Never import private documentation or run repository code in the deploy job.
 - **Completion and prevention contract (Fix prevention close-out / Bug-class sweep)**: Every interruption caused by a guard,
   approval boundary, ambiguity, or environmental limitation must be made explicit:
   state what is blocked, why, what decision or authority is needed, and what can
@@ -391,7 +389,7 @@ Use this runbook whenever you:
   "release it", "sync HF", or any operational sequencing question, inspect the current
   repository state and the authoritative workflow/tooling files instead of relying on memory.
   For release sequencing, check at least `./dev --print-only release`,
-  `.github/workflows/pypi-publish.yaml`, and `tools/release_plan.py` before saying
+  `tools/release/local_packages.py`, and `tools/release_plan.py` before saying
   whether PyPI, GitHub release assets, Hugging Face sync, release proof, or docs updates
   are separate manual steps. If the workflow already performs a step, state the condition
   under which it runs rather than adding a redundant manual step.
@@ -403,11 +401,9 @@ Use this runbook whenever you:
   touched file. Treat drifted notes as stale guidance, not current truth.
 - **Optimized PyPI release scope**: Do not bump unchanged AGILAB packages only to keep
   a global version aligned. For partial behavior releases, compute the minimal publish
-  set with `tools/release_plan.py --impact-base-ref <previous-tag>` or
-  `tools/pypi_publish.py --impact-base-ref <previous-tag> --dry-run`. The impact
-  selector maps changed paths to packages and adds only transitive bundle packages
-  that exact-pin changed packages. Use the workflow `impact_base_ref` input for the
-  same behavior in GitHub Actions; explicit `packages` or `roles` still override it.
+  set with `tools/release_plan.py --impact-base-ref <previous-tag>`.
+  The selector includes exact-pin dependents. Explicit package and role filters
+  override impact selection.
   When answering what needs to be published, report this impacted package set first.
   Then run the same plan with `--skip-existing-pypi` to separate release scope from
   artifact existence; do not summarize `to publish: 0` as "nothing needs publishing."

@@ -32,8 +32,13 @@ Focus on trigger logic, deploy behavior, version visibility, and what is actuall
 - Repository: `ThalesGroup/agilab`
 - Workflow: `.github/workflows/docs-publish.yaml`
 - Public site: `https://thalesgroup.github.io/agilab/`
-- The workflow can be triggered manually with:
-  - `gh workflow run docs-publish.yaml -R ThalesGroup/agilab --ref main`
+- Run `./dev actions docs-publish` in a clean checkout of the intended main
+  commit. Use repeated `--receipt PATH` arguments to verify local evidence.
+- Review `reports/agilab-pages.zip`. Only after explicit publication approval,
+  attach the reviewed ZIP to an approved release in this repository. Use its
+  numeric asset ID and the digest from the local build. Dispatch only once,
+  on the same main commit, with the github-pages environment approval.
+  - `gh workflow run docs-publish.yaml -R ThalesGroup/agilab --ref main -f asset_id=ID -f sha256=DIGEST`
 - Inspect a run with:
   - `gh run view <run-id> -R ThalesGroup/agilab --json status,conclusion,url`
 - Figure assets referenced from Sphinx pages may be copied under `_images/`, so a

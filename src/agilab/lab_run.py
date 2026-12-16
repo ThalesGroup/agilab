@@ -33,7 +33,7 @@ UI_EXTRA_HINT = "Install the UI profile with `python -m pip install 'agilab[ui]'
 PYTORCH_PLAYGROUND_HF_SPACE = "jpmorard/agilab"
 PYTORCH_PLAYGROUND_APP_NAME = "pytorch_playground_project"
 AGILAB_GITHUB_REPO = "ThalesGroup/agilab"
-PYPI_PUBLISH_WORKFLOW = "pypi-publish.yaml"
+PAGES_WORKFLOW = "docs-publish.yaml"
 _PUBLIC_BIND_GUARD_MODULE = import_agilab_module(
     "agilab.ui_public_bind_guard",
     current_file=__file__,
@@ -304,14 +304,9 @@ def _publish_repo_root() -> Path:
         raise SystemExit(
             "agilab publish: run this maintainer command from the AGILAB source checkout."
         )
-    workflow = repo_root / ".github" / "workflows" / PYPI_PUBLISH_WORKFLOW
-    release_plan = repo_root / "tools" / "release_plan.py"
-    if not workflow.is_file() or not release_plan.is_file():
-        raise SystemExit(
-            "agilab publish: the guarded release workflow was not found. "
-            "Real PyPI publication must use the AGILAB source checkout and "
-            ".github/workflows/pypi-publish.yaml."
-        )
+    for script in ("release/local_packages.py", "release_plan.py"):
+        if not (repo_root / "tools" / script).is_file():
+            raise SystemExit(f"agilab publish: missing local release tool {script}.")
     return repo_root
 
 
@@ -469,166 +464,42 @@ def _run_reuse_validate(argv: list[str]) -> int:
 def _run_publish(argv: list[str], *, runner=subprocess.call) -> int:
     parser = argparse.ArgumentParser(
         prog="agilab publish",
-        description=(
-            "Dispatch the guarded AGILAB PyPI/GitHub release workflow. "
-            "Real PyPI publication stays workflow-owned through Trusted Publishing/OIDC."
-        ),
+        description="Build and check local distributions. No uploads or hosted jobs.",
+        allow_abbrev=False,
     )
-    parser.add_argument(
-        "release_tag", nargs="?", help="Release tag, for example v2026.06.05."
-    )
-    parser.add_argument("--tag", dest="release_tag_option", help="Release tag alias.")
-    parser.add_argument(
-        "--packages", help="Optional package filter passed to the workflow."
-    )
-    parser.add_argument(
-        "--roles", help="Optional package-role filter passed to the workflow."
-    )
-    parser.add_argument(
-        "--impact-base-ref",
-        help="Publish only changed packages plus exact-pin dependents since this ref.",
-    )
-    parser.add_argument(
-        "--mode",
-        choices=("stable", "hotfix", "candidate", "repair"),
-        default="stable",
-        help="Release intent passed as workflow release_mode.",
-    )
-    parser.add_argument(
-        "--include-existing-pypi",
-        action="store_true",
-        help="Include already-published PyPI artifacts for release-asset repair.",
-    )
-    parser.add_argument(
-        "--ref", default="main", help="Git ref used for workflow dispatch."
-    )
-    parser.add_argument("--repo", default=AGILAB_GITHUB_REPO, help="GitHub repository.")
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Print commands without dispatching."
-    )
-    parser.add_argument(
-        "--watch",
-        action="store_true",
-        help="Watch the latest workflow run after dispatch.",
-    )
-    parser.add_argument(
-        "--explain",
-        action="store_true",
-        help="Explain the guarded publication path and print the command without dispatching.",
-    )
+    parser.add_argument("release_tag", nargs="?", help="Require a local tag on the current clean commit.")
+    parser.add_argument("--tag", dest="tag", help="Release tag alias.")
+    parser.add_argument("--packages", "--package", action="append", default=[])
+    parser.add_argument("--roles", action="append", default=[])
+    parser.add_argument("--impact-base-ref")
+    parser.add_argument("--output", help="Unused output directory for verified distributions.")
+    parser.add_argument("--dry-run", action="store_true", help="Print the local build command.")
+    parser.add_argument("--explain", action="store_true", help="Describe the local build without running it.")
     args = parser.parse_args(argv)
-
-    requested_tag = args.release_tag_option or args.release_tag
-    if (
-        args.release_tag_option
-        and args.release_tag
-        and args.release_tag_option != args.release_tag
-    ):
+    if args.tag and args.release_tag:
         parser.error("provide the release tag once, either positionally or with --tag")
-    if args.explain and not requested_tag:
-        print(
-            "AGILAB publication is workflow-owned: the GitHub workflow runs release "
-            "guards, release-plan selection, Trusted Publishing/OIDC, release assets, "
-            "and post-release evidence from one audited path."
-        )
-        print("example: agilab publish v2026.06.05 --dry-run")
-        print(
-            "workflow: gh workflow run "
-            f"{PYPI_PUBLISH_WORKFLOW} --repo {AGILAB_GITHUB_REPO} --ref main "
-            "-f release_tag=<tag> -f release_mode=stable"
-        )
+    if args.explain:
+        print("AGILAB prepares distributions locally with Twine checks and SHA-256 manifests. "
+              "No index upload, release, signing or workflow dispatch is performed.")
         return 0
-    if not requested_tag:
-        parser.error("release tag is required, for example: agilab publish v2026.06.05")
-
     repo_root = _publish_repo_root()
     command = [
-        "gh",
-        "workflow",
-        "run",
-        PYPI_PUBLISH_WORKFLOW,
-        "--repo",
-        args.repo,
-        "--ref",
-        args.ref,
-        "-f",
-        f"release_tag={_normalized_release_tag(requested_tag)}",
-        "-f",
-        f"release_mode={args.mode}",
+        "uv", "--preview-features", "extra-build-dependencies", "run", "--group", "dev",
+        "python", "-m", "tools.local_actions", "pypi-publish",
     ]
-    if args.packages:
-        command.extend(["-f", f"packages={args.packages}"])
-    if args.roles:
-        command.extend(["-f", f"roles={args.roles}"])
+    if args.tag or args.release_tag:
+        command.extend(["--tag", _normalized_release_tag(args.tag or args.release_tag)])
+    for key in ("packages", "roles"):
+        for value in getattr(args, key):
+            command.extend(["--" + key, value])
     if args.impact_base_ref:
-        command.extend(["-f", f"impact_base_ref={args.impact_base_ref}"])
-    if args.include_existing_pypi:
-        command.extend(["-f", "include_existing_pypi=true"])
-
-    if args.explain:
-        print(
-            "AGILAB publication is workflow-owned: this command dispatches the "
-            "guarded PyPI/GitHub release workflow instead of uploading artifacts locally."
-        )
-    print(_shell_join(command))
-    if args.dry_run or args.explain:
-        if args.watch:
-            print(
-                "gh run list --repo "
-                f"{shlex.quote(args.repo)} --workflow {PYPI_PUBLISH_WORKFLOW} "
-                "--limit 1 --json databaseId --jq '.[0].databaseId'"
-            )
-            print(
-                f"gh run watch --repo {shlex.quote(args.repo)} <run-id> --exit-status"
-            )
+        command.extend(["--impact-base-ref", args.impact_base_ref])
+    if args.output:
+        command.extend(["--output", args.output])
+    if args.dry_run:
+        print(_shell_join(command))
         return 0
-
-    rc = int(runner(command, cwd=repo_root))
-    if rc != 0:
-        return rc
-    print("agilab publish: dispatched GitHub release workflow.")
-
-    if not args.watch:
-        return 0
-
-    latest = subprocess.run(
-        [
-            "gh",
-            "run",
-            "list",
-            "--repo",
-            args.repo,
-            "--workflow",
-            PYPI_PUBLISH_WORKFLOW,
-            "--limit",
-            "1",
-            "--json",
-            "databaseId",
-            "--jq",
-            ".[0].databaseId",
-        ],
-        cwd=repo_root,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-    if latest.returncode != 0:
-        sys.stderr.write(latest.stderr)
-        return latest.returncode
-    run_id = latest.stdout.strip()
-    if not run_id:
-        print(
-            "agilab publish: workflow dispatched, but no run id was returned.",
-            file=sys.stderr,
-        )
-        return 1
-    return int(
-        runner(
-            ["gh", "run", "watch", "--repo", args.repo, run_id, "--exit-status"],
-            cwd=repo_root,
-        )
-    )
+    return int(runner(command, cwd=repo_root))
 
 
 def _run_release_plan(argv: list[str], *, runner=subprocess.call) -> int:
@@ -637,14 +508,6 @@ def _run_release_plan(argv: list[str], *, runner=subprocess.call) -> int:
     dry_run = _pop_cli_flag(forwarded, "--dry-run")
     if not _has_cli_option(forwarded, "--repo-root"):
         forwarded.extend(["--repo-root", str(repo_root)])
-    if not _has_cli_option(forwarded, "--check-workflow"):
-        forwarded.extend(
-            [
-                "--check-workflow",
-                str(repo_root / ".github" / "workflows" / PYPI_PUBLISH_WORKFLOW),
-            ]
-        )
-
     command = _uv_python_tool_command(repo_root, "release_plan.py", forwarded)
     if dry_run:
         print(_shell_join(command))
@@ -678,11 +541,11 @@ def _run_release_status(argv: list[str], *, runner=subprocess.call) -> int:
 def _run_release_watch(argv: list[str], *, runner=subprocess.call) -> int:
     parser = argparse.ArgumentParser(
         prog="agilab release watch",
-        description="Watch the latest AGILAB PyPI publish workflow run.",
+        description="Watch a previously requested GitHub Pages deployment.",
     )
     parser.add_argument("--repo", default=AGILAB_GITHUB_REPO, help="GitHub repository.")
     parser.add_argument(
-        "--workflow", default=PYPI_PUBLISH_WORKFLOW, help="Workflow file name."
+        "--workflow", default=PAGES_WORKFLOW, help="Workflow file name."
     )
     parser.add_argument("--run-id", help="Specific GitHub Actions run id to watch.")
     parser.add_argument(
@@ -750,10 +613,10 @@ def _run_release(argv: list[str], *, runner=subprocess.call) -> int:
         print(
             "usage: agilab release <command> [args]\n\n"
             "commands:\n"
-            "  publish   Dispatch the guarded PyPI/GitHub workflow\n"
+            "  publish   Build and check local distributions without uploading\n"
             "  plan      Run the local release package planner\n"
             "  status    Check public release truth for a tag\n"
-            "  watch     Watch the latest publish workflow run"
+            "  watch     Watch an existing Pages deployment"
         )
         return 0
     command, rest = argv[0], argv[1:]
@@ -1212,7 +1075,7 @@ _SUBCOMMAND_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("evaluation", "Run or verify an app-owned evaluation receipt."),
             ("serving-handoff", "Export or verify a declarative serving handoff."),
             ("capsule-attestation", "Verify an optional external Sigstore bundle."),
-            ("publish", "Run the publish path."),
+            ("publish", "Build and verify packages locally without uploading."),
             ("release", "Run the release path."),
         ),
     ),
