@@ -222,11 +222,15 @@ def first_proof_tool_contract(repo_root: Path = REPO_ROOT) -> FirstProofToolCont
         )
 
 
-def first_proof_compatibility(repo_root: Path = REPO_ROOT) -> FirstProofCompatibility:
+def first_proof_compatibility(
+    repo_root: Path = REPO_ROOT, *, include_default_manifests: bool = True
+) -> FirstProofCompatibility:
     repo_root = repo_root.resolve()
     try:
         compatibility_report = _load_tool_module(repo_root, "compatibility_report")
-        report = compatibility_report.build_report(repo_root=repo_root)
+        report = compatibility_report.build_report(
+            repo_root=repo_root, include_default_manifests=include_default_manifests
+        )
         check_ids = tuple(str(check.get("id")) for check in report.get("checks", []))
         status_check = next(
             (
@@ -254,9 +258,14 @@ def first_proof_compatibility(repo_root: Path = REPO_ROOT) -> FirstProofCompatib
         )
 
 
-def newcomer_first_proof_content(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
+def newcomer_first_proof_content(
+    repo_root: Path = REPO_ROOT, *, include_default_manifests: bool = False
+) -> dict[str, Any]:
+    """Describe the public route independently of local runs unless requested."""
     tool_contract = first_proof_tool_contract(repo_root)
-    compatibility = first_proof_compatibility(repo_root)
+    compatibility = first_proof_compatibility(
+        repo_root, include_default_manifests=include_default_manifests
+    )
     content = FirstProofContent(
         title=(
             "First proof with flight-telemetry-project: verify AGILAB end-to-end"
@@ -535,8 +544,13 @@ def _active_app_name(env: Any) -> str:
     return raw_value
 
 
-def newcomer_first_proof_state(env: Any, repo_root: Path = REPO_ROOT) -> dict[str, Any]:
-    content = newcomer_first_proof_content(repo_root)
+def newcomer_first_proof_state(
+    env: Any, repo_root: Path = REPO_ROOT, *, include_default_manifests: bool = True
+) -> dict[str, Any]:
+    """Include local compatibility evidence for the live wizard by default."""
+    content = newcomer_first_proof_content(
+        repo_root, include_default_manifests=include_default_manifests
+    )
     project_path = newcomer_first_proof_project_path(env, repo_root)
     active_app_name = _active_app_name(env)
     output_dir = first_proof_output_dir(env)

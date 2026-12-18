@@ -510,6 +510,54 @@ def test_newcomer_first_proof_contract_reports_guided_wizard() -> None:
     assert wizard["steps"] == ["DEMO", "ORCHESTRATE", "ANALYSIS"]
 
 
+@pytest.mark.parametrize("source", ["HOME", "AGI_LOG_DIR", "AGILAB_LOG_ABS"])
+def test_public_first_proof_ignores_local_manifests_but_live_wizard_reports_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    from agilab.evidence import first_proof_wizard
+
+    module = _load_module()
+    root = Path.cwd()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    for key in ("AGI_LOG_DIR", "AGILAB_LOG_ABS"):
+        monkeypatch.delenv(key, raising=False)
+    logs = tmp_path / "log" if source == "HOME" else tmp_path / "external"
+    if source != "HOME":
+        monkeypatch.setenv(source, str(logs))
+
+    baseline = module._check_newcomer_first_proof_contract(root)
+    assert baseline["status"] == "pass"
+    logs.mkdir()
+    manifest = logs / "run_manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "kind": "agilab.run_manifest",
+                "path_id": "unrelated-local-route",
+                "status": "pass",
+                "validations": [{"label": "local", "status": "pass"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert module._check_newcomer_first_proof_contract(root) == baseline
+    content = first_proof_wizard.newcomer_first_proof_content(root)
+    assert content["compatibility_report_status"] == "pass"
+    env = SimpleNamespace(app="flight_telemetry_project", AGILAB_LOG_ABS=logs)
+    state = first_proof_wizard.newcomer_first_proof_state(env, repo_root=root)
+    assert state["compatibility_report_status"] == "fail"
+    compatibility = module._load_tool_module(root, "compatibility_report")
+    report = compatibility.build_report(
+        repo_root=root, manifest_paths=[manifest], include_default_manifests=False
+    )
+    ingestion = next(c for c in report["checks"] if c["id"] == "run_manifest_evidence_ingestion")
+    assert ingestion["status"] == "fail"
+    assert ingestion["details"]["unknown_path_ids"] == ["unrelated-local-route"]
+
+
 def test_run_manifest_contract_reports_stable_schema() -> None:
     module = _load_module()
 
