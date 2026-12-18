@@ -687,7 +687,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--check", action="store_true", help="Validate the routing rules and exit."
     )
     parser.add_argument(
-        "--json", action="store_true", help="Emit JSON instead of text."
+        "--json", action="store_true", help="Emit compact JSON instead of text."
     )
     parser.add_argument(
         "--materialize",
@@ -724,7 +724,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         report = validate_rules(rules_payload)
         if args.json:
-            print(json.dumps(report, indent=2, sort_keys=True))
+            print(json.dumps(report, separators=(",", ":"), sort_keys=True))
         elif report["status"] == "pass":
             print(f"OK: {report['summary']['rules']} agent context rule(s) are valid")
         else:
@@ -780,7 +780,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     if args.json:
-        print(json.dumps(payload, indent=2, sort_keys=True))
+        print(json.dumps(payload, separators=(",", ":"), sort_keys=True))
     else:
         print(render_text(payload), end="")
         if args.materialize:
