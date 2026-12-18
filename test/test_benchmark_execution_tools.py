@@ -44,17 +44,36 @@ def test_playground_records_csv_settings_without_changing_them(monkeypatch, mode
     assert vars(mode) == before
 
 
-def test_playground_preserves_csv_settings_for_each_timed_worker(monkeypatch):
-    def sample(*, app_name, sample_idx, **kwargs):
-        settings = [{"mode.max_threads": 1}, {"mode.max_threads": "auto"}]
-        return {
-            "active_workers": 2,
-            "wall_seconds": 1.0,
-            "worker_csv_settings": settings if app_name == "execution_pandas_project" else [],
-        }
+def test_playground_preserves_csv_settings_for_each_timed_worker(tmp_path, monkeypatch):
+    sessions = []
 
-    monkeypatch.setattr(playground, "_run_once", sample)
+    def session_for_app(*, app, **kwargs):
+        sessions.append(app)
+        return types.SimpleNamespace(
+            app_settings_file=tmp_path / "settings.toml", resolve_share_path=lambda p: tmp_path / p
+        )
+
+    manager = types.SimpleNamespace(
+        args=types.SimpleNamespace(model_dump=lambda **kw: {}),
+        build_distribution=lambda workers: ([["first"], ["second"]], [[], []]),
+    )
+    manager_cls = types.SimpleNamespace(from_toml=lambda *args, **kw: manager)
+
+    def launch(argv, **kwargs):
+        path = Path(argv[-1])
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        result = {"seconds": 1.0}
+        if payload["app_name"] == "execution_pandas_project":
+            limit = 1 if payload["work_plan"] == ["first"] else "auto"
+            result["pandas_csv"] = {"mode.max_threads": limit}
+        path.with_suffix(".result.json").write_text(json.dumps(result), encoding="utf-8")
+        return types.SimpleNamespace(returncode=0, communicate=lambda: ("", ""))
+
+    monkeypatch.setattr(playground, "AgiEnv", types.SimpleNamespace(session_for_app=session_for_app))
+    monkeypatch.setattr(playground, "_load_classes", lambda *_: (manager_cls, None, {}))
+    monkeypatch.setattr(playground.subprocess, "Popen", launch)
     apps = playground.run_benchmarks(repeats=2, warmups=1, worker_counts=[2])["apps"]
+    assert set(sessions) == set(playground.APPS)
     for mode in ("0", "4"):
         pandas_run = apps["execution_pandas_project"]["worker_counts"]["2"]["modes"][mode]
         assert pandas_run["worker_csv_settings"] == [

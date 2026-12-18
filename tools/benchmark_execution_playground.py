@@ -120,7 +120,8 @@ def _run_once(
     compute_passes: int | None = DEFAULT_COMPUTE_PASSES,
     n_partitions: int | None = DEFAULT_PARTITIONS,
 ) -> dict[str, Any]:
-    env = AgiEnv(apps_path=APPS_PATH, app=app_name, verbose=0)
+    # The controller benchmarks multiple apps in one process. Keep their state separate.
+    env = AgiEnv.session_for_app(apps_path=APPS_PATH, app=app_name, verbose=0)
     manager_cls, _, _ = _load_classes(env, app_name)
     overrides: dict[str, Any] = {}
     if rows_per_file is not None:
