@@ -86,6 +86,22 @@ def find_files(
     return sorted(visible_paths, key=lambda path: path.relative_to(directory).as_posix())
 
 
+def _time_index(values: pd.Series) -> pd.Series:
+    """Keep native temporal columns and distinguish seconds from ISO timestamps."""
+    if pd.api.types.is_datetime64_any_dtype(values) or pd.api.types.is_timedelta64_dtype(values):
+        return values
+    if pd.api.types.is_numeric_dtype(values):
+        return pd.to_timedelta(values, unit="s")
+    try:
+        seconds = pd.to_numeric(values)
+    except (TypeError, ValueError):
+        # Normalize offset-bearing text across daylight-saving transitions.
+        # Leave timezone-naive timestamps naive.
+        has_offset = values.astype("string").str.contains(r"(?:[Zz]|[+-]\d{2}:?\d{2})$", na=False).any()
+        return pd.to_datetime(values, format="ISO8601", errors="coerce", utc=bool(has_offset))
+    return pd.to_timedelta(seconds, unit="s")
+
+
 def load_df(
     path: str | Path,
     nrows=None,
@@ -169,7 +185,7 @@ def load_df(
         )
         if col_name:
             if keyword == "time":
-                df["index"] = pd.to_timedelta(df[col_name], unit="s")
+                df["index"] = _time_index(df[col_name])
             elif keyword == "date":
                 df["index"] = pd.to_datetime(df[col_name], errors="coerce")
             df = df.set_index("index", drop=True)

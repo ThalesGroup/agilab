@@ -98,6 +98,53 @@ def test_load_df_supports_parquet_csv_and_json_inputs(tmp_path):
     assert list(loaded_json["name"]) == ["a"]
 
 
+@pytest.mark.parametrize("suffix", ["csv", "parquet"])
+@pytest.mark.parametrize("kind", ["iso", "seconds"])
+def test_timestamp_index_keeps_source_values_and_missing_rows(tmp_path, suffix, kind):
+    path = tmp_path / f"trajectory.{suffix}"
+    if kind == "iso":
+        values = ["2026-10-29T12:34:56Z", None, "2026-10-29T12:34:57.5Z"]
+        expected = pd.Timestamp("2026-10-29 12:34:57.5", tz="UTC")
+    else:
+        values = [0.0, None, 1.5]
+        expected = pd.Timedelta(seconds=1.5)
+    frame = pd.DataFrame({"timestamp": values, "row": [1, 2, 3]})
+    if suffix == "parquet":
+        pytest.importorskip("pyarrow")
+        frame.to_parquet(path, index=False)
+    else:
+        frame.to_csv(path, index=False)
+
+    loaded = support.load_df(path)
+    assert loaded.index.name == "index"
+    assert pd.isna(loaded.index[1])
+    assert loaded.index[2] == expected
+    pd.testing.assert_frame_equal(loaded.reset_index(drop=True), support.load_df(path, with_index=False))
+
+
+def test_timestamp_index_handles_changes_in_utc_offset(tmp_path):
+    path = tmp_path / "clock-change.csv"
+    path.write_text(
+        "timestamp,value\n2026-03-29T01:00:00+01:00,1\n2026-03-29T04:00:00+02:00,2\n",
+        encoding="utf-8",
+    )
+    loaded = support.load_df(path)
+    assert loaded.index.tolist() == [
+        pd.Timestamp("2026-03-29 00:00:00", tz="UTC"),
+        pd.Timestamp("2026-03-29 02:00:00", tz="UTC"),
+    ]
+
+
+def test_load_df_preserves_native_parquet_times(tmp_path):
+    pytest.importorskip("pyarrow")
+    path = tmp_path / "trajectory.parquet"
+    times = pd.to_datetime(["2026-10-29T12:34:56Z", None])
+    pd.DataFrame({"timestamp": times}).to_parquet(path, index=False)
+    loaded = support.load_df(path)
+    assert loaded.index.equals(pd.DatetimeIndex(loaded["timestamp"]))
+    assert loaded.index[0] == times[0]
+
+
 def test_load_df_folder_loads_json_directory_when_present(tmp_path):
     folder = tmp_path / "dataset"
     folder.mkdir()
@@ -207,6 +254,12 @@ def test_list_views_and_read_file_lines_and_scan_dir(tmp_path):
             "time",
             [pd.Timedelta(seconds=1), pd.Timedelta(seconds=2)],
             ["time", "value"],
+        ),
+        (
+            "timestamp,value,index\n2026-10-29 12:34:56,10,stale\n2026-10-30T01:02:03.45,20,stale\n",
+            "date",
+            [pd.Timestamp("2026-10-29 12:34:56"), pd.Timestamp("2026-10-30 01:02:03.45")],
+            ["timestamp", "value"],
         ),
         (
             "date,value,index\n2026-10-29,10,stale\n2026-10-30,20,stale\n",

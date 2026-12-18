@@ -1884,11 +1884,7 @@ def _read_parquet_frame(path: Path) -> pd.DataFrame:
     try:
         import polars as pl  # type: ignore[import-not-found]
 
-        lazy_frame = pl.scan_parquet(str(path))
-        try:
-            return lazy_frame.collect(engine="streaming").to_pandas()
-        except TypeError:
-            return lazy_frame.collect(streaming=True).to_pandas()
+        return pl.scan_parquet(str(path)).collect(engine="streaming").to_pandas()
     except Exception:
         return pd.read_parquet(path)
 
