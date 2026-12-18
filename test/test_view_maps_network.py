@@ -3492,24 +3492,25 @@ def test_view_maps_network_nat_timeline_downsamples_by_rows(monkeypatch, tmp_pat
     assert module._downsample_heatmap_timeline(frame, 2)["value"].tolist() == [0, 2, 4]
 
 
-def test_view_maps_network_parquet_old_polars_streaming_contract(monkeypatch, tmp_path):
+def test_view_maps_network_parquet_streaming(monkeypatch, tmp_path):
     module = _load_view_maps_network_module(monkeypatch, tmp_path)
     expected = pd.DataFrame({"source": [1], "destination": [2]})
-    calls = []
+    path = tmp_path / "network-edges.parquet"
+    expected.to_parquet(path)
+    with patch.object(pd, "read_parquet", side_effect=AssertionError("unexpected fallback")):
+        pd.testing.assert_frame_equal(module._read_parquet_frame(path), expected)
 
-    def collect(**kwargs):
-        calls.append(kwargs)
-        if "engine" in kwargs:
-            raise TypeError("old Polars has no engine keyword")
-        return SimpleNamespace(to_pandas=lambda: expected)
 
-    monkeypatch.setitem(
-        sys.modules,
-        "polars",
-        SimpleNamespace(scan_parquet=lambda _: SimpleNamespace(collect=collect)),
-    )
-    assert module._read_parquet_frame(tmp_path / "fixture.parquet") is expected
-    assert calls == [{"engine": "streaming"}, {"streaming": True}]
+def test_view_maps_network_conversion_failure_reads_with_pandas_once(monkeypatch, tmp_path):
+    module = _load_view_maps_network_module(monkeypatch, tmp_path)
+    path = tmp_path / "network-edges.parquet"
+    expected = pd.DataFrame({"source": [1], "destination": [2]})
+    expected.to_parquet(path)
+    with patch("polars.scan_parquet") as scan:
+        collect = scan.return_value.collect
+        collect.return_value.to_pandas.side_effect = TypeError("unsupported conversion")
+        pd.testing.assert_frame_equal(module._read_parquet_frame(path), expected)
+        collect.assert_called_once_with(engine="streaming")
 
 
 @pytest.mark.parametrize(
