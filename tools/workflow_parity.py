@@ -708,6 +708,36 @@ def _agi_web_coverage_profile() -> list[CommandSpec]:
     ]
 
 
+def _supply_chain_checks(profile: str) -> list[CommandSpec]:
+    directory = f"test-results/supply-chain/{profile}"
+    report = "security-hygiene" if profile == "base" else f"security-hygiene-{profile}"
+    return [
+        _python_check(
+            f"{profile} supply-chain evidence",
+            "tools/profile_supply_chain_scan.py",
+            "--profile",
+            profile,
+            "--output-dir",
+            "test-results/supply-chain",
+            "--run",
+        ),
+        _python_check(
+            f"{profile} security hygiene with scan artifacts",
+            "tools/security_hygiene_report.py",
+            "--pip-audit-json",
+            f"{directory}/pip-audit.json",
+            "--sbom-json",
+            f"{directory}/sbom-cyclonedx.json",
+            "--scan-requirements",
+            f"{directory}/requirements.txt",
+            "--require-scan-artifacts",
+            "--output",
+            f"test-results/guardrails-extended/{report}.json",
+            "--compact",
+        ),
+    ]
+
+
 def _guardrails_extended_profile() -> list[CommandSpec]:
     return [
         _python_check(
@@ -791,29 +821,9 @@ def _guardrails_extended_profile() -> list[CommandSpec]:
             timeout_seconds=600,
         ),
         *_ui_frontend_smoke_profile(),
-        _python_check(
-            "base supply-chain evidence",
-            "tools/profile_supply_chain_scan.py",
-            "--profile",
-            "base",
-            "--output-dir",
-            "test-results/supply-chain",
-            "--run",
-        ),
-        _python_check(
-            "security hygiene with scan artifacts",
-            "tools/security_hygiene_report.py",
-            "--pip-audit-json",
-            "test-results/supply-chain/base/pip-audit.json",
-            "--sbom-json",
-            "test-results/supply-chain/base/sbom-cyclonedx.json",
-            "--scan-requirements",
-            "test-results/supply-chain/base/requirements.txt",
-            "--require-scan-artifacts",
-            "--output",
-            "test-results/guardrails-extended/security-hygiene.json",
-            "--compact",
-        ),
+        *_supply_chain_checks("base"),
+        *_supply_chain_checks("core"),
+        *_supply_chain_checks("ui"),
     ]
 
 

@@ -2553,3 +2553,23 @@ def test_default_polars_profile_runs_twice_with_distinct_preserved_evidence(tmp_
         )[0].success is True
     assert outputs[0] != outputs[1]
     assert [(output / "evidence.txt").read_text() for output in outputs] == ["0", "1"]
+
+
+def test_extended_guardrails_bind_base_and_runtime_profiles():
+    commands = _load_module()._guardrails_extended_profile()
+    scans = [c.argv for c in commands if "tools/profile_supply_chain_scan.py" in c.argv]
+    checks = [c.argv for c in commands if "tools/security_hygiene_report.py" in c.argv]
+    assert len(scans) == len(checks) == 3
+    outputs = set()
+    for profile, scan, check in zip(("base", "core", "ui"), scans, checks, strict=True):
+        assert scan[scan.index("--profile") + 1] == profile
+        assert "--run" in scan and "--require-scan-artifacts" in check
+        root = Path(scan[scan.index("--output-dir") + 1]) / profile
+        for flag, name in [
+            ("--pip-audit-json", "pip-audit.json"),
+            ("--sbom-json", "sbom-cyclonedx.json"),
+            ("--scan-requirements", "requirements.txt"),
+        ]:
+            assert Path(check[check.index(flag) + 1]) == root / name
+        outputs.add(check[check.index("--output") + 1])
+    assert len(outputs) == 3

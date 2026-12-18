@@ -236,6 +236,8 @@ def build_profile_scan(profile: str, *, output_root: Path) -> ProfileScan:
             "--output-file",
             str(requirements),
         ]
+        if profile == "base":
+            export_cmd.extend(["--group", "build-backend"])
         for extra in PROFILE_EXTRAS[profile]:
             export_cmd.extend(["--extra", extra])
 

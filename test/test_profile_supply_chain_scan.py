@@ -421,3 +421,12 @@ def _assert_packaged_producer_gate(scan, sbom: Path, monkeypatch) -> None:
         )
         == 0
     )
+
+
+def test_base_audits_the_declared_build_backend_without_adding_runtime_deps(tmp_path):
+    module = _load_module()
+    project = tomllib.loads((module.REPO_ROOT / "pyproject.toml").read_text())
+    assert project["dependency-groups"]["build-backend"] == project["build-system"]["requires"]
+    command = module.build_profile_scan("base", output_root=tmp_path).commands[0]
+    assert command[command.index("--group") + 1] == "build-backend"
+    assert "--group" not in module.build_profile_scan("ui", output_root=tmp_path).commands[0]

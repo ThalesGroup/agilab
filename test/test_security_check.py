@@ -21,7 +21,12 @@ SPEC.loader.exec_module(security_check)
 
 
 def _touch_now(path: Path) -> None:
-    path.write_text("{}", encoding="utf-8")
+    package = {"name": "demo", "version": "1.0"}
+    if path.name == "pip-audit.json":
+        payload = {"dependencies": [dict(package, vulns=[])]}
+    else:
+        payload = {"bomFormat": "CycloneDX", "components": [package]}
+    path.write_text(json.dumps(payload), encoding="utf-8")
 
 
 def _init_apps_repository(
@@ -1095,3 +1100,38 @@ def test_security_future_supply_chain_artifact_refuses_shared_check(tmp_path):
     assert check.status == "fail"
     assert check.details["pip_audit"]["fresh"] is False
     assert check.details["sbom"]["fresh"] is True
+
+
+@pytest.mark.parametrize(
+    "problem",
+    ["finding", "skipped", "empty", "wrong-version", "invalid", "sbom-finding", "missing-vulns"],
+)
+def test_fresh_evidence_must_cover_clean_audited_packages(tmp_path: Path, problem: str) -> None:
+    audit = tmp_path / "pip-audit.json"
+    sbom = tmp_path / "sbom-cyclonedx.json"
+    _touch_now(audit)
+    _touch_now(sbom)
+    kwargs = dict(profile="shared", environ={}, cwd=tmp_path, home=tmp_path)
+    assert security_check.build_report(**kwargs)["status"] == "pass"
+    data = json.loads(audit.read_text())
+    bom = json.loads(sbom.read_text())
+    dep = data["dependencies"][0]
+    if problem == "finding":
+        dep["vulns"] = [{"id": "test-advisory"}]
+    elif problem == "skipped":
+        dep["skip_reason"] = "not audited"
+    elif problem == "empty":
+        data["dependencies"] = []
+    elif problem == "wrong-version":
+        dep["version"] = "9"
+    elif problem == "missing-vulns":
+        dep.pop("vulns")
+    elif problem == "sbom-finding":
+        bom["vulnerabilities"] = [{"id": "test-advisory"}]
+    audit.write_text("{" if problem == "invalid" else json.dumps(data))
+    sbom.write_text(json.dumps(bom))
+    report = security_check.build_report(**kwargs)
+    check = next(c for c in report["checks"] if c["id"] == "supply_chain_artifacts")
+    assert check["status"] == "fail"
+    assert check["details"]["pip_audit"]["fresh"]
+    assert check["details"]["sbom"]["fresh"]
