@@ -937,11 +937,9 @@ def page(env):
         else:
             continuous_cols.append(col)
 
-    # Get discrete variables from object type
-    discrete_object_cols = df.select_dtypes(include=["object"]).columns.tolist()
-
-    # Combine numeric discrete and object discrete variables
-    discrete_cols = discrete_numeric_cols + discrete_object_cols
+    # CSV and Parquet may represent the same labels with different pandas dtypes.
+    label_cols = df.select_dtypes(include=["object", "string", "category"]).columns.tolist()
+    discrete_cols = discrete_numeric_cols + label_cols
 
     # Re-classify integer columns with limited range as discrete to avoid sliders
     for col in numeric_cols:
@@ -957,8 +955,8 @@ def page(env):
     discreteseq = None
     colorscale = None
 
-    # Identify numerical columns
-    for col in discrete_cols.copy():  # Use copy to avoid modifying the list during iteration
+    # Only text-like labels can contain formatted dates. Numeric values are not epochs.
+    for col in label_cols:
         try:
             pd.to_datetime(
                 st.session_state.loaded_df[col],

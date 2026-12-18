@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -968,6 +969,51 @@ def test_view_maps_page_single_file_mode_renders_overlay_and_caption(
     assert fake_st.session_state["long"] == "long"
     assert fake_st.session_state["coltype"] == "discrete"
     assert fake_st.session_state["view_maps:df_files_selected"] == ["export.csv"]
+
+
+def test_view_maps_parquet_discrete_labels(tmp_path, monkeypatch) -> None:
+    project = tomllib.loads((MODULE_PATH.parents[2] / "pyproject.toml").read_text())["project"]
+    assert any(dep.startswith("pyarrow>=") for dep in project["dependencies"])
+
+    module = _load_view_maps_module()
+    datadir = tmp_path / "export" / "demo_map"
+    datadir.mkdir(parents=True)
+    path = datadir / "export.parquet"
+    pd.DataFrame({
+        "lat": [48.8, 43.6],
+        "long": [2.3, 1.4],
+        "operator": pd.Series(["Alpha", "Beta"], dtype="string"),
+        "region": pd.Categorical(["North", "South"]),
+        "date": ["2026-01-01 10:00:00", "2026-01-01 11:00:00"],
+    }).to_parquet(path, index=False)
+    env = _make_env(tmp_path, datadir)
+    env.app_settings_file.write_text(
+        f'[view_maps]\ndatadir = "{datadir.as_posix()}"\n'
+        'file_ext_choice = "parquet"\ndf_select_mode = "Single file"\n'
+        'df_file = "export.parquet"\ncoltype = "discrete"\nlat = "lat"\nlong = "long"\n',
+        encoding="utf-8",
+    )
+    choices = []
+
+    def choose_region(*, options, **kwargs):
+        choices.extend(options)
+        return "region"
+
+    st = _FakeStreamlit({
+        ("sidebar.selectbox", "File type"): "parquet",
+        ("sidebar.radio", "Dataset selection"): "Single file",
+        ("sidebar.selectbox", "DataFrame"): path.name,
+        ("selectbox", "discrete"): choose_region,
+        ("selectbox", "lat"): "lat",
+        ("selectbox", "long"): "long",
+    })
+    monkeypatch.setattr(module, "st", st)
+    monkeypatch.setattr(module, "find_files", lambda base, ext: [path] if ext == ".parquet" else [])
+    module.page(env)
+    assert not st.calls["error"], st.calls["write"]
+    assert {"operator", "region"} <= set(choices)
+    assert "date" not in choices
+    assert st.calls["plotly_chart"]
 
 
 def test_view_maps_page_handles_dict_valued_columns(
