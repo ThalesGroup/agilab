@@ -91,6 +91,22 @@ def _read_selector(root: Path, selector: str) -> tuple[str, str, list[str], int,
     return relative.as_posix(), hashlib.sha256(raw).hexdigest(), lines, start, end
 
 
+def _uncovered_ranges(
+    start: int, end: int, covered: Sequence[tuple[int, int]]
+) -> list[tuple[int, int]]:
+    """Subtract previously emitted inclusive line ranges from one request."""
+    gaps = []
+    for first, last in sorted(covered):
+        if first > end:
+            break
+        if start < first:
+            gaps.append((start, first - 1))
+        start = max(start, last + 1)
+    if start <= end:
+        gaps.append((start, end))
+    return gaps
+
+
 def materialize_context(
     recommendation: Mapping[str, Any],
     *,
@@ -103,6 +119,8 @@ def materialize_context(
 ) -> dict[str, Any]:
     """Count complete rendered context, keep mandatory policy intact, report omissions.
 
+    One optional selector can emit several disjoint ranges. Only lines already
+    included in this packet count toward coverage. Mandatory files stay whole.
     Directory recommendations are never recursively expanded. The counter is
     injected for deterministic tests; the CLI uses the o200k_base reference
     encoding. Counts cover context_text, not protocol framing or billed usage.
@@ -143,6 +161,8 @@ def materialize_context(
         if path not in required and path not in optional
     ]
     seen: set[str] = set()
+    # Line numbers are comparable only within one revision of one file.
+    coverage: dict[tuple[str, str], list[tuple[int, int]]] = {}
     blocked = False
     for mandatory, candidates in ((True, required), (False, optional)):
         for selector in candidates:
@@ -156,7 +176,11 @@ def materialize_context(
                 continue
             content = "".join(lines[start - 1 : end])
             content_digest = hashlib.sha256(content.encode()).hexdigest()
-            if content_digest in seen:
+            covered = coverage.setdefault((path, digest), [])
+            ranges = [(start, end)]
+            if covered and not mandatory:
+                ranges = _uncovered_ranges(start, end, covered)
+            if content_digest in seen or not ranges:
                 omitted.append(
                     {
                         "selector": selector,
@@ -167,67 +191,98 @@ def materialize_context(
                 )
                 continue
 
-            def render(last: int) -> str:
+            def render(start: int, last: int) -> str:
                 return f"{path}:{start}-{last} sha256={digest}\n" + "".join(
                     lines[start - 1 : last]
                 )
 
-            last = end
-            if count_tokens("\n\n".join([*chunks, render(last)])) > budget:
-                if mandatory:
+            def packet_size(*parts: str) -> int:
+                return count_tokens("\n\n".join([*chunks, *parts]))
+
+            # Changed headers can outweigh removed lines, even for one range.
+            # Count complete packets so separator tokens are included.
+            if ranges != [(start, end)]:
+                parts = [render(first, last) for first, last in ranges]
+                if packet_size(*parts) >= packet_size(render(start, end)):
+                    ranges = [(start, end)]
+
+            for first, last in ranges:
+                if (first, last) != (start, end):
+                    part = "".join(lines[first - 1 : last])
+                    part_digest = hashlib.sha256(part.encode()).hexdigest()
+                    if part_digest in seen:
+                        omitted.append(
+                            {
+                                "selector": selector,
+                                "reason": "duplicate_content",
+                                "sha256": part_digest,
+                                "start_line": first,
+                                "end_line": last,
+                                "required": False,
+                            }
+                        )
+                        continue
+                requested_last = last
+                if packet_size(render(first, last)) > budget:
+                    if mandatory:
+                        omitted.append(
+                            {
+                                "selector": selector,
+                                "reason": "mandatory_context_exceeds_budget",
+                                "required": True,
+                            }
+                        )
+                        blocked = True
+                        continue
+                    # Bound by whole source lines; every omission is explicit.
+                    low, high = first - 1, last
+                    while low < high:
+                        middle = (low + high + 1) // 2
+                        if packet_size(render(first, middle)) <= budget:
+                            low = middle
+                        else:
+                            high = middle - 1
+                    last = low
+                if last < first:
                     omitted.append(
                         {
                             "selector": selector,
-                            "reason": "mandatory_context_exceeds_budget",
-                            "required": True,
+                            "reason": "budget_exhausted",
+                            "start_line": first,
+                            "end_line": requested_last,
+                            "required": False,
                         }
                     )
-                    blocked = True
                     continue
-                # Bound by whole source lines; every omission is explicit.
-                low, high = start - 1, end
-                while low < high:
-                    middle = (low + high + 1) // 2
-                    if count_tokens("\n\n".join([*chunks, render(middle)])) <= budget:
-                        low = middle
-                    else:
-                        high = middle - 1
-                last = low
-            if last < start:
-                omitted.append(
+                chunks.append(render(first, last))
+                covered.append((first, last))
+                seen.add(
+                    hashlib.sha256(
+                        "".join(lines[first - 1 : last]).encode()
+                    ).hexdigest()
+                )
+                selected.append(
                     {
                         "selector": selector,
-                        "reason": "budget_exhausted",
-                        "required": False,
+                        "path": path,
+                        "sha256": digest,
+                        "start_line": first,
+                        "end_line": last,
+                        "total_lines": len(lines),
+                        "omitted_lines": len(lines) - (last - first + 1),
+                        "required": mandatory,
                     }
                 )
-                continue
-            chunks.append(render(last))
-            seen.add(
-                hashlib.sha256("".join(lines[start - 1 : last]).encode()).hexdigest()
-            )
-            selected.append(
-                {
-                    "selector": selector,
-                    "path": path,
-                    "sha256": digest,
-                    "start_line": start,
-                    "end_line": last,
-                    "total_lines": len(lines),
-                    "omitted_lines": len(lines) - (last - start + 1),
-                    "required": mandatory,
-                }
-            )
-            if last < end:
-                omitted.append(
-                    {
-                        "selector": selector,
-                        "reason": "excerpt_truncated",
-                        "start_line": last + 1,
-                        "end_line": end,
-                        "required": False,
-                    }
-                )
+                if last < requested_last:
+                    omitted.append(
+                        {
+                            "selector": selector,
+                            "reason": "excerpt_truncated",
+                            "start_line": last + 1,
+                            "end_line": requested_last,
+                            "required": False,
+                        }
+                    )
     context_text = "\n\n".join(chunks)
     return {
         "schema": "agilab.agent_context_materialization.v1",
