@@ -844,3 +844,23 @@ def test_shared_go_gate_rejects_registered_source_drift(
     for path in (requirements, audit_requirements):
         os.utime(path, (NOW.timestamp(), NOW.timestamp()))
     assert _registered_gate(registered_source_evidence)["decision"] == "blocked"
+
+
+def test_shared_gate_checks_conditional_versions_independently(tmp_path):
+    security, supply = _write_evidence(tmp_path)
+    directory = supply / "base"
+    # Both component versions are exported, only the current pin is audited.
+    pins = 'demo-package==1.0; python_version >= "3.0"\ndemo-package==2.0; python_version < "3.0"\n'
+    for name in ("requirements.txt", "requirements-audit.txt"):
+        path = directory / name
+        path.write_text(pins)
+        os.utime(path, (NOW.timestamp(), NOW.timestamp()))
+    sbom = _sbom_payload()
+    sbom["components"].append(
+        {"name": "demo-package", "version": "2.0", "purl": "pkg:pypi/demo-package@2.0"}
+    )
+    _write_json(directory / "sbom-cyclonedx.json", sbom)
+    assert _gate(security, supply)["decision"] == "go"
+    sbom["components"].pop()
+    _write_json(directory / "sbom-cyclonedx.json", sbom)
+    assert _gate(security, supply)["decision"] == "blocked"

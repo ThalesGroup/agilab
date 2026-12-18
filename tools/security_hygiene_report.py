@@ -126,11 +126,14 @@ def _read_toml_artifact(path: Path) -> tuple[dict[str, Any] | None, str | None]:
         return None, str(exc)
 
 
+InventoryVersion = str | frozenset[str]
+
+
 def _validate_pip_audit_payload(
     payload: dict[str, Any] | list[Any] | None,
     *,
     require_inventory: bool = False,
-    expected_inventory: Mapping[str, str] | None = None,
+    expected_inventory: Mapping[str, InventoryVersion] | None = None,
 ) -> tuple[int | None, str | None]:
     if payload is None:
         return None, "payload is missing"
@@ -151,6 +154,8 @@ def _validate_pip_audit_payload(
     for dependency_index, dependency in enumerate(dependencies):
         if not isinstance(dependency, dict):
             return None, f"dependencies[{dependency_index}] must be an object"
+        if "skip_reason" in dependency:
+            return None, f"dependencies[{dependency_index}] was not audited"
         for field in ("name", "version"):
             if not isinstance(dependency.get(field), str) or not dependency[field].strip():
                 return None, f"dependencies[{dependency_index}].{field} must be a non-empty string"
@@ -223,8 +228,8 @@ def _canonical_package_identity(
 
 
 def _inventory_binding_error(
-    expected: Mapping[str, str],
-    actual: Mapping[str, str],
+    expected: Mapping[str, InventoryVersion],
+    actual: Mapping[str, InventoryVersion],
     *,
     label: str,
 ) -> str | None:
@@ -250,7 +255,7 @@ def _inventory_binding_error(
 EditableRequirement = tuple[int, str, str]
 ScanRequirementsInventory = tuple[
     dict[str, str],
-    dict[str, str],
+    dict[str, InventoryVersion],
     tuple[EditableRequirement, ...],
 ]
 
@@ -266,6 +271,16 @@ def _registered_source_identity(
     return _canonical_package_identity(
         name, source.get("version"), label="registered first-party source"
     )
+
+
+def _opposite_python_marker(marker: str) -> str | None:
+    """Recognize only a simple, exact partition of Python versions."""
+    match = re.fullmatch(r'(python(?:_full)?_version) (<|>=) "([0-9]+(?:\.[0-9]+)*)"', marker)
+    if not match:
+        return None
+    variable, operator, version = match.groups()
+    opposite = ">=" if operator == "<" else "<"
+    return f'{variable} {opposite} "{version}"'
 
 
 def _scan_requirements_inventory(
@@ -294,7 +309,8 @@ def _scan_requirements_inventory(
     used_sources: dict[str, Mapping[str, str]] = {}
     environment = default_environment()
     inventory: dict[str, str] = {}
-    complete_inventory: dict[str, str] = {}
+    complete_inventory: dict[str, InventoryVersion] = {}
+    complementary: dict[str, str | None] = {}
     editables: list[EditableRequirement] = []
     for line_number, raw_line in enumerate(lines, start=1):
         stripped = raw_line.strip()
@@ -312,6 +328,7 @@ def _scan_requirements_inventory(
             None,
         )
         source = None
+        marker = None
         active = True
         if editable_prefix is not None:
             editable_value = requirement_text[len(editable_prefix) :].strip()
@@ -363,6 +380,7 @@ def _scan_requirements_inventory(
                 )
                 source = sources.get(str(canonicalize_name(requirement.name)))
             else:
+                marker = str(requirement.marker) if requirement.marker else None
                 specifiers = list(requirement.specifier)
                 if (
                     len(specifiers) != 1
@@ -381,9 +399,21 @@ def _scan_requirements_inventory(
         if identity_error is not None or identity is None:
             return None, identity_error
         name, version = identity
-        if name in complete_inventory:
+        prior = complete_inventory.get(name)
+        if prior is None:
+            complete_inventory[name] = version
+            complementary[name] = _opposite_python_marker(marker) if marker else None
+        elif (
+            isinstance(prior, str)
+            and marker is not None
+            and marker == complementary[name]
+            and prior != version
+            and (name in inventory) != active
+        ):
+            # uv exports both pins. pip-audit evaluates the marker, CycloneDX lists both.
+            complete_inventory[name] = frozenset((prior, version))
+        else:
             return None, f"requirements inventory contains duplicate package {name}"
-        complete_inventory[name] = version
         if source is not None:
             used_sources[name] = source
         elif active:
@@ -428,19 +458,21 @@ def _validate_sbom_payload(
     payload: dict[str, Any] | list[Any] | None,
     *,
     require_inventory: bool = False,
-    expected_inventory: Mapping[str, str] | None = None,
+    expected_inventory: Mapping[str, InventoryVersion] | None = None,
     expected_editables: Sequence[EditableRequirement] = (),
     expected_sources: Mapping[str, Mapping[str, str]] | None = None,
 ) -> tuple[int | None, str | None]:
     if not isinstance(payload, dict) or payload.get("bomFormat") != "CycloneDX":
         return None, "top-level payload must be a CycloneDX object"
+    if payload.get("vulnerabilities", []) != []:
+        return None, "SBOM contains vulnerability findings or invalid vulnerability data"
     components = payload.get("components")
     if not isinstance(components, list):
         return None, "top-level components must be a list"
     if require_inventory and not components:
         return None, "components must contain at least one scanned component"
 
-    inventory: dict[str, str] = {}
+    inventory: dict[str, InventoryVersion] = {}
     matched_editable_lines: set[int] = set()
     for component_index, component in enumerate(components):
         label = f"components[{component_index}]"
@@ -501,9 +533,18 @@ def _validate_sbom_payload(
                 ]
                 if values != [expected_value]:
                     return None, f"{label} does not match registered source provenance"
-        if name in inventory:
+        prior = inventory.get(name)
+        if prior is None:
+            inventory[name] = version
+        elif (
+            isinstance(prior, str)
+            and prior != version
+            and expected_inventory is not None
+            and expected_inventory.get(name) == frozenset((prior, version))
+        ):
+            inventory[name] = frozenset((prior, version))
+        else:
             return None, f"SBOM inventory contains duplicate package {name}"
-        inventory[name] = version
     if expected_inventory is not None:
         inventory_error = _inventory_binding_error(
             expected_inventory,
@@ -1277,7 +1318,7 @@ def build_report(
     ]
 
     requirements_inventory: dict[str, str] | None = None
-    requirements_sbom_inventory: dict[str, str] | None = None
+    requirements_sbom_inventory: dict[str, InventoryVersion] | None = None
     requirements_editables: tuple[EditableRequirement, ...] = ()
     requirements_error: str | None = None
     if scan_requirements is not None:

@@ -13,6 +13,7 @@ try:
     from tools.profile_supply_chain_scan import DEFAULT_PROFILES, first_party_sources
     from tools.security_hygiene_report import (
         EditableRequirement,
+        InventoryVersion,
         ScanRequirementsInventory,
         _regular_file_stat,
         _scan_requirements_inventory,
@@ -25,6 +26,7 @@ except ModuleNotFoundError as exc:  # Direct execution via ``python tools/...``.
     from profile_supply_chain_scan import DEFAULT_PROFILES, first_party_sources
     from security_hygiene_report import (
         EditableRequirement,
+        InventoryVersion,
         ScanRequirementsInventory,
         _regular_file_stat,
         _scan_requirements_inventory,
@@ -90,7 +92,7 @@ def _artifact_state(
     now: datetime,
     max_age_days: int,
     artifact_kind: str,
-    expected_inventory: Mapping[str, str] | None,
+    expected_inventory: Mapping[str, InventoryVersion] | None,
     expected_editables: Sequence[EditableRequirement] = (),
     expected_sources: Mapping[str, Mapping[str, str]] | None = None,
 ) -> dict[str, Any]:
@@ -110,11 +112,6 @@ def _artifact_state(
             expected_editables=expected_editables,
             expected_sources=expected_sources,
         )
-        # The requirements-based producer emits no vulnerability findings.
-        if isinstance(payload, dict) and payload.get("vulnerabilities", []) != []:
-            validation_error = (
-                "SBOM contains vulnerability findings or invalid vulnerability data"
-            )
         count_key = "component_count"
         acceptable_count = count is not None
     else:

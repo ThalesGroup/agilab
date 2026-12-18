@@ -562,9 +562,13 @@ def _check_generated_code_execution(config: Mapping[str, str], *, profile: str =
 
 
 def _artifact_state(path: Path, *, now: datetime, max_age_days: int) -> dict[str, Any]:
-    if not path.is_file():
+    try:
+        metadata = path.lstat()
+    except OSError:
         return {"path": str(path), "exists": False}
-    mtime = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    if not stat.S_ISREG(metadata.st_mode):
+        return {"path": str(path), "exists": False}
+    mtime = datetime.fromtimestamp(metadata.st_mtime, timezone.utc)
     age_days = (now - mtime).total_seconds() / 86400
     return {
         "path": str(path),
@@ -572,6 +576,56 @@ def _artifact_state(path: Path, *, now: datetime, max_age_days: int) -> dict[str
         "age_days": round(age_days, 3),
         "fresh": 0 <= age_days <= max_age_days,
     }
+
+
+def _clean_supply_chain_evidence(audit_path: Path, sbom_path: Path) -> bool:
+    """Check findings and package coverage here. The shared gate also binds the export."""
+    try:
+        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        sbom = json.loads(sbom_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return False
+
+    dependencies = audit.get("dependencies") if isinstance(audit, dict) else audit
+    if not isinstance(dependencies, list) or not dependencies:
+        return False
+    if not isinstance(sbom, dict) or sbom.get("bomFormat") != "CycloneDX":
+        return False
+    components = sbom.get("components")
+    if not isinstance(components, list) or sbom.get("vulnerabilities", []) != []:
+        return False
+
+    def identity(item: dict[str, Any]) -> tuple[str, str] | None:
+        name, version = item.get("name"), item.get("version")
+        if not isinstance(name, str) or not isinstance(version, str):
+            return None
+        if not name.strip() or not version.strip():
+            return None
+        return re.sub(r"[-_.]+", "-", name.strip().lower()), version.strip()
+
+    inventory = set()
+    for component in components:
+        if not isinstance(component, dict):
+            return False
+        # The requirements producer also records unversioned local editables.
+        if component.get("name") == "unknown" and "version" not in component:
+            continue
+        key = identity(component)
+        if key is None or key in inventory:
+            return False
+        inventory.add(key)
+
+    audited = set()
+    for dependency in dependencies:
+        if not isinstance(dependency, dict) or "skip_reason" in dependency:
+            return False
+        key = identity(dependency)
+        if key is None or key[0] in audited or key not in inventory:
+            return False
+        if dependency.get("vulns") != []:
+            return False
+        audited.add(key[0])
+    return True
 
 
 def _check_supply_chain_artifacts(
@@ -588,12 +642,12 @@ def _check_supply_chain_artifacts(
     pip_state = _artifact_state(pip_path, now=now, max_age_days=max_age_days)
     sbom_state = _artifact_state(sbom_path, now=now, max_age_days=max_age_days)
     fresh = bool(pip_state.get("fresh")) and bool(sbom_state.get("fresh"))
-    if fresh:
+    if fresh and _clean_supply_chain_evidence(pip_path, sbom_path):
         return Check(
             "supply_chain_artifacts",
             "Supply-chain scan artifacts",
             "pass",
-            "Recent pip-audit and CycloneDX SBOM artifacts were found.",
+            "Recent audit and CycloneDX reports cover the scanned packages without findings.",
             "Regenerate these artifacts for each deployed install profile.",
             {"pip_audit": pip_state, "sbom": sbom_state, "max_age_days": max_age_days},
         )
@@ -601,7 +655,11 @@ def _check_supply_chain_artifacts(
         "supply_chain_artifacts",
         "Supply-chain scan artifacts",
         _status_for_profile(profile=profile),
-        "Recent pip-audit and CycloneDX SBOM artifacts were not both found.",
+        (
+            "Audit or CycloneDX evidence is invalid, incomplete, or reports findings."
+            if fresh
+            else "Recent pip-audit and CycloneDX SBOM artifacts were not both found."
+        ),
         "Generate profile-specific artifacts with tools/profile_supply_chain_scan.py --profile all --run, or archive equivalent pip-audit JSON and CycloneDX SBOM files for each deployed profile.",
         {
             "pip_audit": pip_state,

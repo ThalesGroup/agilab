@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 MODULE_PATH = Path("tools/security_hygiene_report.py").resolve()
 
@@ -690,3 +692,57 @@ assert module._read_json_artifact(target) == (
             check=False,
         )
         assert child.returncode == 0, child.stderr
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_complementary_python_pins_require_both_sbom_versions(tmp_path, reverse):
+    module = _load_module()
+    path = tmp_path / "requirements.txt"
+    rows = [
+        'demo==1; python_full_version < "3.14"',
+        'demo==2; python_full_version >= "3.14"',
+    ]
+    path.write_text("\n".join(reversed(rows) if reverse else rows))
+    parsed, error = module._scan_requirements_inventory(path)
+    assert error is None and parsed is not None
+    active, complete, _ = parsed
+    assert active == {"demo": "1" if sys.version_info[:2] < (3, 14) else "2"}
+    assert complete == {"demo": frozenset({"1", "2"})}
+    parts = [
+        {"name": "demo", "version": v, "purl": f"pkg:pypi/demo@{v}"}
+        for v in ("1", "2")
+    ]
+    for components in (parts, parts[::-1], parts[:1], [parts[0]] * 2, parts + parts[:1]):
+        count, err = module._validate_sbom_payload(
+            {"bomFormat": "CycloneDX", "components": components},
+            require_inventory=True,
+            expected_inventory=complete,
+        )
+        if components == parts or components == parts[::-1]:
+            assert (count, err) == (2, None)
+        else:
+            assert count is None and err
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "demo==2",
+        'demo==2; python_full_version < "3.14"',
+        'demo==2; python_full_version >= "3.13"',
+        'demo==1; python_full_version >= "3.14"',
+    ],
+)
+def test_overlapping_or_repeated_pins_still_fail(tmp_path, extra):
+    module = _load_module()
+    path = tmp_path / "requirements.txt"
+    path.write_text('demo==1; python_full_version < "3.14"\n' + extra)
+    parsed, error = module._scan_requirements_inventory(path)
+    assert parsed is None and "duplicate" in error
+
+
+def test_audit_cannot_claim_coverage_of_skipped_package():
+    module = _load_module()
+    dependency = {"name": "demo", "version": "1", "vulns": [], "skip_reason": "not found"}
+    count, error = module._validate_pip_audit_payload([dependency], require_inventory=True)
+    assert count is None and error
