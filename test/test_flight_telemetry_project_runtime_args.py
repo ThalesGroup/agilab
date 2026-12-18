@@ -337,6 +337,45 @@ def test_flight_manager_builds_typed_file_inventory(monkeypatch, tmp_path):
 
 
 
+@pytest.mark.parametrize("limit, count", [(1, 1), (2, 2), (0, 3)])
+def test_flight_plan_groups_files_once_and_keeps_dispatch_order(monkeypatch, tmp_path, limit, count):
+    Flight, _ = _import_flight_modules(monkeypatch)
+    import flight_telemetry.flight_telemetry as flight_module
+
+    env = _FakeEnv(tmp_path / "share")
+    source = env.share_root / "dataset"
+    source.mkdir(parents=True)
+    for plane in (60, 61):
+        for part in ("c", "a", "b"):
+            (source / f"{plane}_{part}.csv").write_bytes(b"x" * 1000)
+    flight = Flight(env, data_in="dataset", data_out="out", files="*.csv", nfile=limit)
+
+    def dispatch(n, weights, **kwargs):
+        assert n == 2
+        assert dict(weights) == {60: count, 61: count}
+        return [[(61, count)], [(60, count)]]
+
+    monkeypatch.setattr(flight_module.WorkDispatcher, "make_chunks", dispatch)
+    monkeypatch.setattr(pl.DataFrame, "filter", lambda *_a, **_kw: pytest.fail("repeated plane scan"))
+    plans, metadata, *_ = flight.build_distribution({"worker": 2})
+    assert metadata == [[(61, count / 1000)], [(60, count / 1000)]]
+    assert [[item["path"] for item in worker[0]] for worker in plans] == [
+        [f"{plane}_{part}.csv" for part in "abc"[:count]] for plane in (61, 60)
+    ]
+
+
+def test_unidentified_files_are_not_dispatched(monkeypatch, tmp_path):
+    Flight, _ = _import_flight_modules(monkeypatch)
+    env = _FakeEnv(tmp_path / "share")
+    source = env.share_root / "dataset"
+    source.mkdir(parents=True)
+    (source / "unknown.csv").write_text("missing plane ID", encoding="utf-8")
+    (source / "60_a.csv").write_text("known plane", encoding="utf-8")
+    flight = Flight(env, data_in="dataset", data_out="out", files="*.csv")
+    plans, *_ = flight.build_distribution({"worker": 1})
+    assert [item["path"] for group in plans[0] for item in group] == ["60_a.csv"]
+
+
 @pytest.fixture
 def flight_input_path_case(monkeypatch, tmp_path, request):
     Flight, FlightWorker = _import_flight_modules(monkeypatch)

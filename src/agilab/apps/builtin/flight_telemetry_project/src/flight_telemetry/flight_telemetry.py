@@ -158,13 +158,11 @@ class FlightTelemetry(BaseWorker):
         workers_planes_dist: list | None = []
 
         try:
-            # create list of works weighted
-            planes_partition, planes_partition_size, df = self.get_partition_by_planes(
+            planes_partition, planes_partition_size, _ = self.get_partition_by_planes(
                 self.get_data_from_files()
             )
 
-            # get the second level of the distribution tree by by dispatching these works per workers
-            # make chunk of planes by worker with a load balancing that takes into consideration workers capacities
+            # Assign whole aircraft to workers by the total size of their selected files.
             workers_chunks = WorkDispatcher.make_chunks(
                 len(planes_partition),
                 planes_partition_size,
@@ -173,26 +171,15 @@ class FlightTelemetry(BaseWorker):
                 threshold=12,
             )
             if workers_chunks:
-                # build tree: workers = dask workers -> works = planes -> files <=> list of list of list
-                # files by plane are capped  to max number of files requested per workers
-
-                workers_planes_dist = []
-                df = df.with_columns([pl.col("id_plane").cast(pl.Int64)])
-
-                for planes in workers_chunks:
-                    workers_planes_dist.append(
-                        [
-                            [
-                                _input_file_item(file, self.args.data_in)
-                                for file in df.filter(pl.col("id_plane") == plane_id)[
-                                    "files"
-                                ]
-                                .head(self.args.nfile)
-                                .to_list()
-                            ]
-                            for plane_id, _ in planes
-                        ]
-                    )
+                # Match the dispatcher's order without rescanning the inventory per aircraft.
+                files_by_plane = dict(planes_partition.select("id_plane", "files").iter_rows())
+                workers_planes_dist = [
+                    [
+                        [_input_file_item(file, self.args.data_in) for file in files_by_plane[plane_id]]
+                        for plane_id, _ in planes
+                    ]
+                    for planes in workers_chunks
+                ]
 
                 workers_chunks = [
                     [(plane, round(size / 1000, 3)) for plane, size in chunk]
@@ -268,15 +255,7 @@ class FlightTelemetry(BaseWorker):
         return df
 
     def get_partition_by_planes(self, df):
-        """build the first level of the distribution tree with planes as atomics partition
-
-        Args:
-          s: df: dataframe containing the output-data to partition
-          df:
-
-        Returns:
-
-        """
+        """Return aircraft file lists, dispatcher weights and the selected inventory."""
         df = df.with_columns(
             pl.col("files")
             .str.extract(
@@ -289,13 +268,16 @@ class FlightTelemetry(BaseWorker):
         # Get the first 'nfile' rows per 'id_plane' group
         df = df.group_by("id_plane").head(self.args.nfile)
 
-        # Sort the DataFrame by 'id_plane'
-        df = df.sort("id_plane")
+        # Keep the inventory order within each aircraft after applying the file limit.
+        df = df.sort("id_plane", maintain_order=True)
 
-        # Compute the sum of 'size' per 'id_plane' and sort in descending order
         planes_partition = (
             df.group_by("id_plane")
-            .agg(pl.col("size").sum().alias("size"))
+            .agg(
+                pl.col("size").sum(),
+                # A filename without an aircraft ID never matched the old equality filter.
+                pl.col("files").filter(pl.col("id_plane").is_not_null()),
+            )
             .sort("size", descending=True)
         )
 

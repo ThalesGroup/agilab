@@ -27,6 +27,63 @@ def test_benchmark_playground_apps_path_is_absolute() -> None:
     assert playground.APPS_PATH.is_absolute()
 
 
+@pytest.mark.parametrize("mode, expected", [
+    (types.SimpleNamespace(), "unsupported"),
+    (types.SimpleNamespace(max_threads=None), "auto"),
+    (types.SimpleNamespace(max_threads=1), 1),
+])
+def test_playground_records_csv_settings_without_changing_them(monkeypatch, mode, expected):
+    import pandas as pd
+
+    before = vars(mode).copy()
+    monkeypatch.setattr(pd, "options", types.SimpleNamespace(mode=mode))
+    settings = playground._pandas_csv_settings()
+    assert settings["pandas_version"] == pd.__version__
+    assert settings["mode.max_threads"] == expected
+    assert settings["cpu_count"] is None or settings["cpu_count"] > 0
+    assert vars(mode) == before
+
+
+def test_playground_preserves_csv_settings_for_each_timed_worker(tmp_path, monkeypatch):
+    sessions = []
+
+    def session_for_app(*, app, **kwargs):
+        sessions.append(app)
+        return types.SimpleNamespace(
+            app_settings_file=tmp_path / "settings.toml", resolve_share_path=lambda p: tmp_path / p
+        )
+
+    manager = types.SimpleNamespace(
+        args=types.SimpleNamespace(model_dump=lambda **kw: {}),
+        build_distribution=lambda workers: ([["first"], ["second"]], [[], []]),
+    )
+    manager_cls = types.SimpleNamespace(from_toml=lambda *args, **kw: manager)
+
+    def launch(argv, **kwargs):
+        path = Path(argv[-1])
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        result = {"seconds": 1.0}
+        if payload["app_name"] == "execution_pandas_project":
+            limit = 1 if payload["work_plan"] == ["first"] else "auto"
+            result["pandas_csv"] = {"mode.max_threads": limit}
+        path.with_suffix(".result.json").write_text(json.dumps(result), encoding="utf-8")
+        return types.SimpleNamespace(returncode=0, communicate=lambda: ("", ""))
+
+    monkeypatch.setattr(playground, "AgiEnv", types.SimpleNamespace(session_for_app=session_for_app))
+    monkeypatch.setattr(playground, "_load_classes", lambda *_: (manager_cls, None, {}))
+    monkeypatch.setattr(playground.subprocess, "Popen", launch)
+    apps = playground.run_benchmarks(repeats=2, warmups=1, worker_counts=[2])["apps"]
+    assert set(sessions) == set(playground.APPS)
+    for mode in ("0", "4"):
+        pandas_run = apps["execution_pandas_project"]["worker_counts"]["2"]["modes"][mode]
+        assert pandas_run["worker_csv_settings"] == [
+            [{"mode.max_threads": 1}, {"mode.max_threads": "auto"}],
+            [{"mode.max_threads": 1}, {"mode.max_threads": "auto"}],
+        ]
+        polars_run = apps["execution_polars_project"]["worker_counts"]["2"]["modes"][mode]
+        assert "worker_csv_settings" not in polars_run
+
+
 def test_cython_kernel_benchmark_uses_execution_pandas_worker_source() -> None:
     assert cython_kernel.WORKER_SOURCE.is_file()
     assert cython_kernel.WORKER_SOURCE.name == "execution_pandas_worker.py"
