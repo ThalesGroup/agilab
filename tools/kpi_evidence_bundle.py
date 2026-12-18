@@ -192,7 +192,6 @@ def _check_newcomer_first_proof_contract(repo_root: Path) -> dict[str, Any]:
         active_app = newcomer_first_proof.DEFAULT_ACTIVE_APP
         commands = newcomer_first_proof.build_proof_commands(active_app, with_install=False)
         labels = [command.label for command in commands]
-        wizard_content = first_proof_wizard.newcomer_first_proof_content(repo_root)
         wizard_state = first_proof_wizard.newcomer_first_proof_state(
             SimpleNamespace(
                 apps_path=repo_root / "src" / "agilab" / "apps" / "builtin",
@@ -200,7 +199,9 @@ def _check_newcomer_first_proof_contract(repo_root: Path) -> dict[str, Any]:
                 AGILAB_LOG_ABS=repo_root / ".missing-first-proof-log",
             ),
             repo_root=repo_root,
+            include_default_manifests=False,
         )
+        wizard_content = wizard_state["content"]
         ok = (
             labels == [
                 "preinit smoke",
