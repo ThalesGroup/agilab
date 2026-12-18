@@ -423,6 +423,7 @@ def test_root_optional_extras_own_ai_and_visualization_stacks() -> None:
     assert set(ROOT_EXTRA_INTERNAL_REQUIREMENTS["examples"]) | {"jupyterlab", "matplotlib", "plotly"} <= _optional_dependency_names(pyproject, "examples")
     assert _optional_dependency_names(pyproject, "pages") == set(ROOT_EXTRA_INTERNAL_REQUIREMENTS["pages"]) | {
         "plotly",
+        "pyarrow",
         "sqlalchemy",
         "starlette",
     }
@@ -431,6 +432,7 @@ def test_root_optional_extras_own_ai_and_visualization_stacks() -> None:
         "networkx",
         "pandas",
         "plotly",
+        "pyarrow",
         "sqlalchemy",
         "agi-web",
         "tomli_w",

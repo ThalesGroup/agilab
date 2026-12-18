@@ -297,6 +297,7 @@ def test_root_extras_and_uv_sources_match_package_split_contract() -> None:
     assert _requirement_names(root_pyproject, "pages") == {
         "agi-pages",
         "plotly",
+        "pyarrow",
         "sqlalchemy",
         "starlette",
     }
