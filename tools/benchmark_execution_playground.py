@@ -4,6 +4,7 @@ import argparse
 import importlib
 import json
 import logging
+import os
 import statistics
 import subprocess
 import sys
@@ -57,6 +58,18 @@ def _load_classes(env: AgiEnv, app_name: str):
     )
 
 
+def _pandas_csv_settings() -> dict[str, Any]:
+    """Report the reader policy without overriding pandas or assuming a thread count."""
+    import pandas as pd
+
+    limit = getattr(pd.options.mode, "max_threads", "unsupported")
+    return {
+        "pandas_version": pd.__version__,
+        "mode.max_threads": "auto" if limit is None else limit,
+        "cpu_count": getattr(os, "process_cpu_count", os.cpu_count)(),
+    }
+
+
 def _run_child(payload_path: Path) -> int:
     payload = json.loads(payload_path.read_text(encoding="utf-8"))
     app_name = payload["app_name"]
@@ -76,7 +89,9 @@ def _run_child(payload_path: Path) -> int:
     BaseWorker._t0 = time.time()
     worker.start()
     seconds = worker.works([payload["work_plan"]], [payload["work_plan_metadata"]])
-    result = {"seconds": seconds}
+    result: dict[str, Any] = {"seconds": seconds}
+    if APPS[app_name]["engine"] == "pandas":
+        result["pandas_csv"] = _pandas_csv_settings()
     payload_path.with_suffix(".result.json").write_text(
         json.dumps(result, indent=2) + "\n",
         encoding="utf-8",
@@ -168,6 +183,7 @@ def _run_once(
             commands.append((proc, payload_path))
 
         worker_seconds: list[float] = []
+        csv_settings = []
         for proc, payload_path in commands:
             stdout, stderr = proc.communicate()
             if proc.returncode != 0:
@@ -177,12 +193,15 @@ def _run_once(
             result_path = payload_path.with_suffix(".result.json")
             result = json.loads(result_path.read_text(encoding="utf-8"))
             worker_seconds.append(float(result["seconds"]))
+            if "pandas_csv" in result:
+                csv_settings.append(result["pandas_csv"])
         wall_seconds = time.perf_counter() - t0
 
     return {
         "wall_seconds": wall_seconds,
         "worker_seconds": worker_seconds,
         "active_workers": len(active_plans),
+        "worker_csv_settings": csv_settings,
     }
 
 
@@ -216,6 +235,7 @@ def run_benchmarks(
             worker_count_result: dict[str, Any] = {"modes": {}}
             for mode in (0, 4):
                 samples: list[float] = []
+                csv_settings = []
                 active_workers: int | None = None
                 for idx in range(warmups + repeats):
                     sample = _run_once(
@@ -230,6 +250,8 @@ def run_benchmarks(
                     active_workers = sample["active_workers"]
                     if idx >= warmups:
                         samples.append(sample["wall_seconds"])
+                        if sample["worker_csv_settings"]:
+                            csv_settings.append(sample["worker_csv_settings"])
                 worker_count_result["modes"][str(mode)] = {
                     "label": MODE_LABELS[mode],
                     "active_workers": active_workers,
@@ -238,6 +260,8 @@ def run_benchmarks(
                     "min_seconds": min(samples),
                     "max_seconds": max(samples),
                 }
+                if csv_settings:
+                    worker_count_result["modes"][str(mode)]["worker_csv_settings"] = csv_settings
 
             mono = worker_count_result["modes"]["0"]["median_seconds"]
             parallel = worker_count_result["modes"]["4"]["median_seconds"]

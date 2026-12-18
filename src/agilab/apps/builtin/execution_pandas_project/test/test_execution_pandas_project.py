@@ -170,6 +170,22 @@ def test_execution_pandas_worker_processes_a_file(tmp_path: Path) -> None:
     assert set(result["dtype_contract"]) == {"float64-contiguous"}
 
 
+def test_parquet_is_available_in_manager_and_deployed_worker(tmp_path: Path) -> None:
+    for root in (APP_ROOT, SRC_ROOT / "execution_pandas_worker"):
+        requirements = _load_toml(root / "pyproject.toml")["project"]["dependencies"]
+        assert any(dep.startswith("pyarrow>=") for dep in requirements)
+
+    args = ExecutionPandasArgs(
+        n_partitions=1, nfile=1, rows_per_file=16, n_groups=4, output_format="parquet"
+    )
+    worker = _run_worker_plan(tmp_path, args, mode=0)
+    (output,) = Path(worker.data_out).glob("*.parquet")
+    assert output.read_bytes()[:4] == b"PAR1"
+    result = pd.read_parquet(output)
+    assert set(result["engine"]) == {"pandas"}
+    assert result["row_count"].sum() == 16
+
+
 def test_execution_pandas_worker_labels_forced_thread_executor(tmp_path: Path) -> None:
     args = ExecutionPandasArgs(
         n_partitions=1,

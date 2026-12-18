@@ -27,6 +27,44 @@ def test_benchmark_playground_apps_path_is_absolute() -> None:
     assert playground.APPS_PATH.is_absolute()
 
 
+@pytest.mark.parametrize("mode, expected", [
+    (types.SimpleNamespace(), "unsupported"),
+    (types.SimpleNamespace(max_threads=None), "auto"),
+    (types.SimpleNamespace(max_threads=1), 1),
+])
+def test_playground_records_csv_settings_without_changing_them(monkeypatch, mode, expected):
+    import pandas as pd
+
+    before = vars(mode).copy()
+    monkeypatch.setattr(pd, "options", types.SimpleNamespace(mode=mode))
+    settings = playground._pandas_csv_settings()
+    assert settings["pandas_version"] == pd.__version__
+    assert settings["mode.max_threads"] == expected
+    assert settings["cpu_count"] is None or settings["cpu_count"] > 0
+    assert vars(mode) == before
+
+
+def test_playground_preserves_csv_settings_for_each_timed_worker(monkeypatch):
+    def sample(*, app_name, sample_idx, **kwargs):
+        settings = [{"mode.max_threads": 1}, {"mode.max_threads": "auto"}]
+        return {
+            "active_workers": 2,
+            "wall_seconds": 1.0,
+            "worker_csv_settings": settings if app_name == "execution_pandas_project" else [],
+        }
+
+    monkeypatch.setattr(playground, "_run_once", sample)
+    apps = playground.run_benchmarks(repeats=2, warmups=1, worker_counts=[2])["apps"]
+    for mode in ("0", "4"):
+        pandas_run = apps["execution_pandas_project"]["worker_counts"]["2"]["modes"][mode]
+        assert pandas_run["worker_csv_settings"] == [
+            [{"mode.max_threads": 1}, {"mode.max_threads": "auto"}],
+            [{"mode.max_threads": 1}, {"mode.max_threads": "auto"}],
+        ]
+        polars_run = apps["execution_polars_project"]["worker_counts"]["2"]["modes"][mode]
+        assert "worker_csv_settings" not in polars_run
+
+
 def test_cython_kernel_benchmark_uses_execution_pandas_worker_source() -> None:
     assert cython_kernel.WORKER_SOURCE.is_file()
     assert cython_kernel.WORKER_SOURCE.name == "execution_pandas_worker.py"
