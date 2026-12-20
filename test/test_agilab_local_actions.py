@@ -123,6 +123,84 @@ def test_local_package_sources_ignore_ambient_apps_and_reject_links(tmp_path):
         local_packages.copy_sources(root, tmp_path / "other")
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        "clean", "nested", "outside", "preexisting", "tracked", "staged",
+        "untracked", "lookalike", "staged_inside", "head", "tag",
+    ],
+)
+def test_tagged_local_build_accepts_only_its_own_staging(tmp_path, monkeypatch, change):
+    for variable in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    root = tmp_path / "repo"
+    root.mkdir()
+    tag = "v2026.12.20"
+    output = root / ("new folder/dist" if change == "nested" else "dist")
+    if change == "outside":
+        output = tmp_path / "dist"
+    project = root / "pyproject.toml"
+    project.write_text('[project]\nname = "demo"\nversion = "1.2.3"\n')
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("add", "pyproject.toml")
+    git("commit", "-qm", "source")
+    git("tag", tag)
+    if change == "preexisting":
+        (root / ".agilab-build-other").write_text("unrelated")
+    entry = {"package": "demo", "project": ".", "artifact_policy": "wheel-only"}
+    monkeypatch.setattr(
+        local_packages,
+        "release_plan",
+        lambda **kw: {"library_matrix": [entry], "umbrella_selected": "false"},
+    )
+    real_run = subprocess.run
+
+    def fake_build(command, **kwargs):
+        if command[0] != "uv":
+            return real_run(command, **kwargs)
+        assert change != "preexisting", "a dirty checkout must fail before building"
+        target = Path(command[command.index("--out-dir") + 1])
+        target.mkdir(parents=True)
+        (target / "demo-1.2.3-py3-none-any.whl").write_bytes(b"wheel")
+        if change in {"tracked", "staged"}:
+            project.write_text("changed")
+            if change == "staged":
+                git("add", "pyproject.toml")
+        elif change == "untracked":
+            (root / "untracked").write_text("unexpected")
+        elif change == "lookalike":
+            sibling = target.parents[1].with_name(target.parents[1].name + "-other")
+            sibling.mkdir()
+            (sibling / "untracked").write_text("unexpected")
+        elif change == "staged_inside":
+            git("add", str(target.relative_to(root) / "demo-1.2.3-py3-none-any.whl"))
+        elif change == "head":
+            git("commit", "--allow-empty", "-qm", "new head")
+        elif change == "tag":
+            git("tag", "-d", tag)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(local_packages.subprocess, "run", fake_build)
+    monkeypatch.setattr(local_packages, "verify", lambda *args: None)
+    if change in {"clean", "nested", "outside"}:
+        local_packages.prepare(["demo"], output, root=root, tag=tag)
+        assert (output / "demo/demo-1.2.3-py3-none-any.whl").read_bytes() == b"wheel"
+    else:
+        error = {"head": "source changed", "tag": "is missing"}.get(change, "clean checkout")
+        with pytest.raises(ValueError, match=error):
+            local_packages.prepare(["demo"], output, root=root, tag=tag)
+        assert not output.exists()
+    remaining = list(output.parent.glob(".agilab-build-*"))
+    assert len(remaining) == (1 if change in {"preexisting", "lookalike"} else 0)
+
+
 def test_distribution_verification_rejects_mixed_versions_and_records_hashes(
     tmp_path, monkeypatch
 ):
