@@ -90,16 +90,22 @@ def _time_index(values: pd.Series) -> pd.Series:
     """Keep native temporal columns and distinguish seconds from ISO timestamps."""
     if pd.api.types.is_datetime64_any_dtype(values) or pd.api.types.is_timedelta64_dtype(values):
         return values
-    if pd.api.types.is_numeric_dtype(values):
-        return pd.to_timedelta(values, unit="s")
+    seconds = values
+    if not pd.api.types.is_numeric_dtype(values):
+        seconds = pd.to_numeric(values, errors="coerce")
+        nonnumeric = values.notna() & seconds.isna()
+        if nonnumeric.any() and nonnumeric.sum() >= seconds.count():
+            # Only nonnumeric text can establish an ISO series. A four-digit
+            # seconds value also parses as a year and must not vote twice.
+            has_offset = values.astype("string").str.contains(r"(?:[Zz]|[+-]\d{2}:?\d{2})$", na=False).any()
+            timestamps = pd.to_datetime(values, format="ISO8601", errors="coerce", utc=bool(has_offset))
+            if timestamps[nonnumeric].count() >= seconds.count():
+                return timestamps
     try:
-        seconds = pd.to_numeric(values)
-    except (TypeError, ValueError):
-        # Normalize offset-bearing text across daylight-saving transitions.
-        # Leave timezone-naive timestamps naive.
-        has_offset = values.astype("string").str.contains(r"(?:[Zz]|[+-]\d{2}:?\d{2})$", na=False).any()
-        return pd.to_datetime(values, format="ISO8601", errors="coerce", utc=bool(has_offset))
-    return pd.to_timedelta(seconds, unit="s")
+        return pd.to_timedelta(seconds, unit="s")
+    except (OverflowError, pd.errors.OutOfBoundsDatetime, pd.errors.OutOfBoundsTimedelta):
+        # Pandas' vectorized conversion can raise even with errors="coerce".
+        return pd.to_timedelta(seconds.astype(object), unit="s", errors="coerce")
 
 
 def load_df(
