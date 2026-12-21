@@ -122,6 +122,35 @@ def test_timestamp_index_keeps_source_values_and_missing_rows(tmp_path, suffix, 
     pd.testing.assert_frame_equal(loaded.reset_index(drop=True), support.load_df(path, with_index=False))
 
 
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["-0.25", "broken", "1.5"], pd.to_timedelta([-0.25, None, 1.5], unit="s")),
+        (["0", "bad", "2026"], pd.to_timedelta([0, None, 2026], unit="s")),
+        (
+            ["2026-03-01T10:00:00Z", "bad", "2026-03-01T11:00:00Z"],
+            pd.to_datetime(["2026-03-01 10:00", None, "2026-03-01 11:00"], utc=True),
+        ),
+    ],
+)
+def test_timestamp_index_coerces_only_malformed_text(tmp_path, values, expected):
+    path = tmp_path / "trajectory.csv"
+    pd.DataFrame({"timestamp": values, "row": [1, 2, 3]}).to_csv(path, index=False)
+
+    loaded = support.load_df(path)
+
+    pd.testing.assert_index_equal(loaded.index, expected.rename("index"))
+    assert loaded["timestamp"].tolist() == values
+    assert loaded["row"].tolist() == [1, 2, 3]
+
+
+@pytest.mark.parametrize("bad", ["inf", "-inf", "1e90", "2026-01"])
+def test_time_index_preserves_seconds_around_one_bad_value(bad):
+    values = pd.Series(["0.5", bad, "1.5"], dtype="string")
+    expected = pd.to_timedelta(pd.Series([0.5, None, 1.5]), unit="s")
+    pd.testing.assert_series_equal(support._time_index(values), expected)
+
+
 def test_timestamp_index_handles_changes_in_utc_offset(tmp_path):
     path = tmp_path / "clock-change.csv"
     path.write_text(

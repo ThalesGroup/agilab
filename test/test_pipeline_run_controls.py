@@ -1226,6 +1226,106 @@ def test_legacy_migration_preserves_shadowed_names_in_nested_scopes():
     assert normalize(code) == (code.replace("steps=[]", "stages=[]"), True)
 
 
+@pytest.mark.parametrize(
+    ("statement", "module"),
+    [
+        ("import agi_cluster.agi_distributor", "agi_cluster.agi_distributor"),
+        ("from agi_cluster import agi_distributor", "agi_distributor"),
+        ("from agi_cluster import agi_distributor as sdk", "sdk"),
+        ("from agi_cluster.agi_distributor import run_request_support as sdk", "sdk"),
+        ("import agi_cluster.agi_distributor.api.run_request_support as sdk", "sdk"),
+    ],
+)
+def test_legacy_migration_resolves_imported_modules(statement, module):
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    code = (
+        f"{statement}\n"
+        f"request = {module}.RunRequest(steps=[{module}.StepRequest(name='steps')])\n"
+    )
+    expected = code.replace(".StepRequest(", ".StageRequest(").replace("steps=", "stages=")
+    assert normalize(code) == (expected, True)
+    assert normalize(expected) == (expected, False)
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "agi_cluster.agi_distributor",
+        "agi_cluster.agi_distributor.run_request_support",
+        "agi_cluster.agi_distributor.api.run_request_support",
+    ],
+)
+def test_legacy_migration_preserves_imported_aliases_and_callbacks(module):
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    code = (
+        f"from {module} import (StepRequest as Step, RunRequest as Run)\n"
+        f"from {module} import RunRequest as Run\n"
+        "factory = Step\n"
+        "request = Run(steps=[Step(name='steps')])\n"
+        "def other(Run, Step):\n"
+        "    return Run(steps=[Step()])\n"
+    )
+    expected = code.replace("StepRequest as Step", "StageRequest as Step").replace(
+        "request = Run(steps=", "request = Run(stages="
+    )
+    assert normalize(code) == (expected, True)
+    assert normalize(expected) == (expected, False)
+
+
+def test_legacy_migration_limits_edits_to_the_active_sdk_binding():
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    code = (
+        "from other import agi_distributor as sdk\n"
+        "before = sdk.RunRequest(steps=[sdk.StepRequest()])\n"
+        "from agi_cluster import agi_distributor as sdk\n"
+        "def make(value=sdk.RunRequest(steps=[])):\n"
+        "    from other import sdk\n"
+        "    return sdk.RunRequest(steps=[sdk.StepRequest()])\n"
+        "items = [sdk.RunRequest(steps=1) for sdk in others]\n"
+        "actual = sdk.RunRequest(steps=[sdk.StepRequest()])\n"
+        "sdk = other\n"
+        "after = sdk.RunRequest(steps=[sdk.StepRequest()])\n"
+    )
+    expected = code.replace("value=sdk.RunRequest(steps=", "value=sdk.RunRequest(stages=").replace(
+        "actual = sdk.RunRequest(steps=[sdk.StepRequest()])",
+        "actual = sdk.RunRequest(stages=[sdk.StageRequest()])",
+    )
+    assert normalize(code) == (expected, True)
+    assert normalize(expected) == (expected, False)
+
+
+def test_legacy_migration_respects_rebinding_and_qualified_callbacks():
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    code = (
+        "from other import RunRequest as R\n"
+        "def user(): return R(steps='user')\n"
+        "user()\n"
+        "from agi_cluster.agi_distributor.agi_distributor import RunRequest as R\n"
+        "from agi_cluster import agi_distributor as sdk\n"
+        "make_step = sdk.StepRequest\n"
+        "R = R(steps=[make_step(name='steps')])\n"
+        "sdk.RunRequest = dict\n"
+        "custom = sdk.RunRequest(steps='user')\n"
+    )
+    expected = code.replace("sdk.StepRequest", "sdk.StageRequest").replace(
+        "R = R(steps=", "R = R(stages="
+    )
+    assert normalize(code) == (expected, True)
+    assert normalize(expected) == (expected, False)
+
+
+def test_legacy_migration_does_not_apply_a_later_import_to_an_earlier_closure():
+    normalize = _import_pipeline_run_controls()._normalize_legacy_agi_run_request_code
+    code = (
+        "from other import RunRequest\n"
+        "def build(): return RunRequest(steps='user')\n"
+        "build()\n"
+        "from agi_cluster.agi_distributor import RunRequest\n"
+        "actual = RunRequest(steps=[])\n"
+    )
+    assert normalize(code) == (code.replace("steps=[]", "stages=[]"), True)
+
+
 def test_pipeline_run_controls_normalizes_legacy_step_request_snippet() -> None:
     module = _import_pipeline_run_controls()
     stale_code = (

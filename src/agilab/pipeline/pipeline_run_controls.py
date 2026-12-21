@@ -1362,76 +1362,135 @@ def _optional_mlflow_tracking_uri(env: AgiEnv) -> str:
         raise
 
 
+def _request_modules(sdk: str) -> tuple[str, ...]:
+    # The public package, the compatibility shim and its implementation.
+    return sdk, f"{sdk}.run_request_support", f"{sdk}.api.run_request_support"
+
+
+def _imported_name(target: ast.expr, bindings: dict[str, str]) -> str:
+    """Resolve a dotted reference only through an explicit import."""
+    parts = []
+    while isinstance(target, ast.Attribute):
+        parts.append(target.attr)
+        target = target.value
+    if isinstance(target, ast.Name) and target.id in bindings:
+        return ".".join([bindings[target.id], *reversed(parts)])
+    return ""
+
+
 def _legacy_sdk_calls(
     scope: ast.AST, sdk: str, inherited: dict[str, str]
-) -> Iterable[tuple[ast.Call, ast.Name | ast.Attribute]]:
-    """Resolve unambiguous SDK calls without leaking imports across Python scopes."""
-    nested: list[ast.AST] = []
-    calls: list[ast.Call] = []
-    imports: dict[str, str] = {}
-    shadowed: set[str] = set()
-    body: Sequence[ast.AST]
+) -> Iterable[ast.Call | ast.Attribute]:
+    """Find RunRequest calls and loaded StepRequest attributes in their own scope."""
+    modules = _request_modules(sdk)
+    # The distributor implementation and shim also import RunRequest.
+    run_modules = (*modules, f"{sdk}.agi_distributor", f"{sdk}.api.agi_distributor")
+    bindings = inherited.copy()
     functions = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+    comprehensions = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+    body: list[ast.AST]
     if isinstance(scope, functions):
-        body = [scope.body] if isinstance(scope, ast.Lambda) else scope.body
-        shadowed.update(arg.arg for arg in ast.iter_child_nodes(scope.args) if isinstance(arg, ast.arg))
+        body = [scope.body] if isinstance(scope, ast.Lambda) else list(scope.body)
+        for arg in ast.iter_child_nodes(scope.args):
+            if isinstance(arg, ast.arg):
+                bindings.pop(arg.arg, None)
     elif isinstance(scope, (ast.ClassDef, ast.Module)):
-        body = scope.body
+        body = list(scope.body)
+    elif isinstance(scope, comprehensions):
+        # The first iterable runs in the enclosing scope. Loop targets are local.
+        body = []
+        for index, generator in enumerate(scope.generators):
+            for target in ast.walk(generator.target):
+                if isinstance(target, ast.Name) and isinstance(target.ctx, ast.Store):
+                    bindings.pop(target.id, None)
+            if index:
+                body.append(generator.iter)
+            body.extend(generator.ifs)
+        body.extend([scope.key, scope.value] if isinstance(scope, ast.DictComp) else [scope.elt])
     else:
-        body = list(ast.iter_child_nodes(scope))
-    pending: list[ast.AST] = list(body)
-    while pending:
-        node = pending.pop()
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            shadowed.add(node.name)
-            pending.extend(node.decorator_list)
-        if isinstance(node, functions):
-            # Defaults are evaluated in the enclosing scope before local imports.
-            pending.extend(node.args.defaults)
-            pending.extend(value for value in node.args.kw_defaults if value is not None)
-            nested.append(node)
-            continue
-        if isinstance(node, (ast.ClassDef, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
-            nested.append(node)
-            continue
-        if isinstance(node, ast.Call):
-            calls.append(node)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            shadowed.add(node.id)
-        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
-            shadowed.add(node.name)
-        elif isinstance(node, (ast.Global, ast.Nonlocal)):
-            shadowed.update(node.names)
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            for item in node.names:
-                name = item.asname or item.name.split(".")[0]
-                if name in imports or node not in body:
-                    shadowed.add(name)
-                elif isinstance(node, ast.Import) and item.name == sdk and item.asname:
-                    imports[name] = "module"
-                elif (
-                    isinstance(node, ast.ImportFrom) and not node.level
-                    and node.module == sdk and item.name == "RunRequest"
-                ):
-                    imports[name] = "constructor"
-                else:
-                    shadowed.add(name)
-        pending.extend(ast.iter_child_nodes(node))
+        return
 
-    bindings = {k: v for k, v in (inherited | imports).items() if k not in shadowed}
-    for call in calls:
-        target = call.func
-        if isinstance(target, ast.Name) and bindings.get(target.id) == "constructor":
-            yield call, target
-        elif (
-            isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
-            and bindings.get(target.value.id) == "module"
-            and target.attr in {"RunRequest", "StepRequest"}
-        ):
-            yield call, target
-    for child in nested:
-        # Methods resolve free names in the enclosing function or module, not the class.
-        yield from _legacy_sdk_calls(child, sdk, inherited if isinstance(scope, ast.ClassDef) else bindings)
+    deferred: list[tuple[ast.AST, dict[str, str]]] = []
+    for statement in body:
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            for item in statement.names:
+                name = item.asname or item.name.split(".")[0]
+                if isinstance(statement, ast.Import):
+                    # An unaliased dotted import binds only the first component.
+                    bindings[name] = item.name if item.asname else name
+                elif item.name == "*":
+                    bindings.clear()
+                elif statement.level:
+                    bindings.pop(name, None)
+                else:
+                    bindings[name] = f"{statement.module}.{item.name}"
+            continue
+
+        references: list[ast.Call | ast.Attribute] = []
+        nested: list[ast.AST] = []
+        shadowed: set[str] = set()
+        pending = [statement]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                shadowed.add(node.name)
+                pending.extend(node.decorator_list)
+            if isinstance(node, functions):
+                # Defaults run now. The body looks up free names when called.
+                pending.extend(node.args.defaults)
+                pending.extend(value for value in node.args.kw_defaults if value is not None)
+                deferred.append((node, bindings.copy()))
+                continue
+            if isinstance(node, ast.ClassDef):
+                pending.extend(node.bases)
+                pending.extend(node.keywords)
+                nested.append(node)
+                continue
+            if isinstance(node, comprehensions):
+                pending.append(node.generators[0].iter)
+                nested.append(node)
+                continue
+            if isinstance(node, ast.Call):
+                references.append(node)
+            elif isinstance(node, ast.Attribute):
+                if node.attr == "StepRequest" and isinstance(node.ctx, ast.Load):
+                    references.append(node)
+                elif isinstance(node.ctx, (ast.Store, ast.Del)):
+                    root = node.value
+                    while isinstance(root, ast.Attribute):
+                        root = root.value
+                    if isinstance(root, ast.Name):
+                        shadowed.add(root.id)
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                shadowed.add(node.id)
+            elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+                shadowed.add(node.name)
+            elif isinstance(node, (ast.Global, ast.Nonlocal)):
+                shadowed.update(node.names)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                # A conditional import cannot establish an unambiguous binding.
+                shadowed.update(item.asname or item.name.split(".")[0] for item in node.names)
+            pending.extend(ast.iter_child_nodes(node))
+
+        # An assignment evaluates its right-hand side before rebinding targets.
+        active = bindings.copy() if isinstance(statement, (ast.Assign, ast.AnnAssign)) else bindings
+        for name in shadowed:
+            bindings.pop(name, None)
+        for ref in references:
+            if isinstance(ref, ast.Call):
+                module, _, name = _imported_name(ref.func, active).rpartition(".")
+                if name == "RunRequest" and module in run_modules:
+                    yield ref
+            elif _imported_name(ref.value, active) in modules:
+                yield ref
+        for child in nested:
+            yield from _legacy_sdk_calls(child, sdk, inherited if isinstance(scope, ast.ClassDef) else active)
+
+    for child, initial in deferred:
+        # A later import cannot retroactively identify calls in an earlier
+        # closure. Methods also skip the class namespace for free names.
+        stable = {key: value for key, value in initial.items() if bindings.get(key) == value}
+        yield from _legacy_sdk_calls(child, sdk, inherited if isinstance(scope, ast.ClassDef) else stable)
 
 
 def _normalize_legacy_agi_run_request_code(code: str) -> tuple[str, bool]:
@@ -1449,18 +1508,21 @@ def _normalize_legacy_agi_run_request_code(code: str) -> tuple[str, bool]:
     edits: list[tuple[int, int, bytes, bytes]] = []
     sdk = "agi_cluster.agi_distributor"
     for statement in ast.walk(tree):
-        if isinstance(statement, ast.ImportFrom) and not statement.level and statement.module == sdk:
+        if (
+            isinstance(statement, ast.ImportFrom) and not statement.level
+            and statement.module in _request_modules(sdk)
+        ):
             for item in statement.names:
                 if item.name == "StepRequest":
                     # Preserve the local binding, even when passed as a callback.
                     replacement = b"StageRequest" if item.asname else b"StageRequest as StepRequest"
                     edits.append((item.lineno - 1, item.col_offset, b"StepRequest", replacement))
 
-    for node, target in _legacy_sdk_calls(tree, sdk, {}):
-        if isinstance(target, ast.Attribute) and target.attr == "StepRequest":
-            if target.end_lineno and target.end_col_offset:
-                start = target.end_col_offset - len("StepRequest")
-                edits.append((target.end_lineno - 1, start, b"StepRequest", b"StageRequest"))
+    for node in _legacy_sdk_calls(tree, sdk, {}):
+        if isinstance(node, ast.Attribute):
+            if node.end_lineno and node.end_col_offset:
+                start = node.end_col_offset - len("StepRequest")
+                edits.append((node.end_lineno - 1, start, b"StepRequest", b"StageRequest"))
             continue
         for keyword in node.keywords:
             if keyword.arg == "steps":

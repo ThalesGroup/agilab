@@ -88,9 +88,19 @@ def prepare(
     impact_base_ref: str | None = None,
     tag: str | None = None,
 ) -> None:
-    def checked_head() -> str:
-        if subprocess.check_output(["git", "status", "--porcelain"], cwd=root):
-            raise ValueError("Tagged builds require a clean checkout.")
+    def checked_head(work: Path | None = None) -> str:
+        # Expand untracked directories so a new output parent cannot hide a
+        # sibling. Only untracked descendants of this exact build are ours.
+        owned = None
+        if work is not None and work.is_relative_to(root.resolve()):
+            relative = work.relative_to(root.resolve()).as_posix()
+            owned = b"?? " + os.fsencode(relative) + b"/"
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain", "-z", "--untracked-files=all"], cwd=root
+        )
+        for entry in status.split(b"\0"):
+            if entry and (owned is None or not entry.startswith(owned)):
+                raise ValueError("Tagged builds require a clean checkout.")
         return subprocess.check_output(
             ["git", "rev-parse", "--verify", "HEAD^{commit}"], cwd=root, text=True
         ).strip()
@@ -116,7 +126,8 @@ def prepare(
     with tempfile.TemporaryDirectory(
         dir=output.parent, prefix=".agilab-build-"
     ) as work:
-        source, staging = Path(work) / "source", Path(work) / "verified"
+        workspace = Path(work).resolve()
+        source, staging = workspace / "source", workspace / "verified"
         copy_sources(root, source)
         for entry in entries:
             project = source / entry["project"]
@@ -136,7 +147,7 @@ def prepare(
             subprocess.run(command, cwd=project, check=True)
             verify(project, target, entry)
         if tag:
-            if checked_head() != head:
+            if checked_head(workspace) != head:
                 raise ValueError("The release source changed during the build.")
             validate_release_tag(root, tag, head)
         staging.rename(output)
