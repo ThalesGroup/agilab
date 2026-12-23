@@ -1,6 +1,6 @@
 chronos-forecasting==2.3.2
 torch==2.14.0
-transformers==5.17.0
+transformers==5.25.0
 agi-web>=2026.07.17,<2027.0
 numpy>=2,<3
 pandas>=2.3,<4
